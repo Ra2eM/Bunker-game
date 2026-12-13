@@ -1,4 +1,5 @@
 import {WorldState} from './types';
+import {ensureWorldDefaults} from './world';
 
 const STORAGE_KEY = 'ashfall_bunker_save_v3';
 
@@ -18,6 +19,7 @@ export interface ExportedSaveFile {
 }
 
 export function saveWorld(world: WorldState): boolean {
+  if (!world || world.player.hp <= 0) return false;
   try {
     const existing = loadStats();
     const rescued = world.survivors.filter(
@@ -52,7 +54,7 @@ export function loadSavedWorld(): WorldState | null {
     ) {
       return null;
     }
-    return w;
+    return ensureWorldDefaults(w);
   } catch {
     return null;
   }
@@ -166,7 +168,7 @@ export function parseAndValidateSaveFile(
       causeOfDeath: null,
     };
 
-    return {ok: true, world: hydrated};
+    return {ok: true, world: ensureWorldDefaults(hydrated)};
   } catch {
     return {
       ok: false,

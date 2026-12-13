@@ -1,13 +1,17 @@
 import {
   BunkerSite,
+  ChargeStation,
   Hazard,
   LootContainer,
+  MapStructure,
   Platform,
   ShopDef,
+  StoryEntry,
   Supplies,
   SupplyKind,
   SupplyNode,
   Survivor,
+  TransportVehicle,
   Upgrades,
   WorldProp,
   WorldState,
@@ -37,15 +41,43 @@ export function getMaxEscort(upgrades: Upgrades): number {
 }
 
 export function getBackpackCap(upgrades: Upgrades): number {
-  return 14 + upgrades.packLevel * 6;
+  return 16 + upgrades.packLevel * 6;
+}
+
+export function getSuitMaxCharge(upgrades: Upgrades): number {
+  return 100 + (upgrades.suitCapLevel ?? 0) * 40;
+}
+
+export function getPowerBankMax(upgrades: Upgrades): number {
+  return 60 + (upgrades.powerBankLevel ?? 0) * 40;
 }
 
 export function sumSupplies(s: Supplies): number {
-  return s.food + s.water + s.medkit + s.radAway + s.fuel + s.scrap;
+  return (
+    s.food +
+    s.water +
+    s.medkit +
+    s.radAway +
+    s.fuel +
+    s.scrap +
+    (s.armorPlate ?? 0) +
+    (s.radPills ?? 0) +
+    (s.filterMask ?? 0)
+  );
 }
 
 export function emptySupplies(): Supplies {
-  return {food: 0, water: 0, medkit: 0, radAway: 0, fuel: 0, scrap: 0};
+  return {
+    food: 0,
+    water: 0,
+    medkit: 0,
+    radAway: 0,
+    fuel: 0,
+    scrap: 0,
+    armorPlate: 0,
+    radPills: 0,
+    filterMask: 0,
+  };
 }
 
 export function addSupply(target: Supplies, kind: SupplyKind, amount: number) {
@@ -67,6 +99,15 @@ export function addSupply(target: Supplies, kind: SupplyKind, amount: number) {
       break;
     case 'SCRAP':
       target.scrap += amount;
+      break;
+    case 'ARMOR_PLATE':
+      target.armorPlate = (target.armorPlate ?? 0) + amount;
+      break;
+    case 'RAD_PILLS':
+      target.radPills = (target.radPills ?? 0) + amount;
+      break;
+    case 'FILTER_MASK':
+      target.filterMask = (target.filterMask ?? 0) + amount;
       break;
   }
 }
@@ -104,6 +145,281 @@ export function createInitialBunkers(): BunkerSite[] {
       x: 6820,
       built: false,
       cost: {scrap: 26, fuel: 16, food: 8, water: 8},
+    },
+  ];
+}
+
+export function createChargeStations(): ChargeStation[] {
+  return [
+    {
+      id: 'cs_1',
+      name: 'Outskirts Solar Relay',
+      district: 'Bunker Outskirts',
+      x: 560,
+      y: GROUND_Y,
+      online: true,
+    },
+    {
+      id: 'cs_2',
+      name: 'Main St. Grid Pylon',
+      district: 'Shattered Main Street',
+      x: 2180,
+      y: GROUND_Y,
+      online: true,
+    },
+    {
+      id: 'cs_3',
+      name: 'Overpass Substation',
+      district: 'St. Jude Clinic & Overpass',
+      x: 3420,
+      y: GROUND_Y,
+      online: false,
+      repairScrapCost: 2,
+    },
+    {
+      id: 'cs_4',
+      name: 'Clinic Emergency Dock',
+      district: 'St. Jude Clinic & Overpass',
+      x: 5260,
+      y: GROUND_Y,
+      online: true,
+    },
+    {
+      id: 'cs_5',
+      name: 'Rail Yard Transformer',
+      district: 'Crater Rail Yard',
+      x: 6620,
+      y: GROUND_Y,
+      online: false,
+      repairScrapCost: 3,
+    },
+  ];
+}
+
+export function createVehicles(): TransportVehicle[] {
+  return [
+    {
+      id: 'veh_buggy',
+      name: 'E-Scout Buggy',
+      kind: 'E_BUGGY',
+      x: 420,
+      y: GROUND_Y - 34,
+      vx: 0,
+      vy: 0,
+      w: 58,
+      h: 34,
+      facing: 1,
+      onGround: true,
+      battery: 45,
+      maxBattery: 100,
+      speedMult: 1.65,
+      radShieldBonus: 0.25,
+      color: '#E59838',
+    },
+    {
+      id: 'veh_rover',
+      name: 'Armored E-Rover',
+      kind: 'ARMORED_ROVER',
+      x: 3340,
+      y: GROUND_Y - 40,
+      vx: 0,
+      vy: 0,
+      w: 72,
+      h: 40,
+      facing: 1,
+      onGround: true,
+      battery: 35,
+      maxBattery: 100,
+      speedMult: 1.5,
+      radShieldBonus: 0.55,
+      color: '#38BDF8',
+    },
+    {
+      id: 'veh_cart',
+      name: 'Depot Rail Cart',
+      kind: 'RAIL_CART',
+      x: 5980,
+      y: GROUND_Y - 36,
+      vx: 0,
+      vy: 0,
+      w: 66,
+      h: 36,
+      facing: 1,
+      onGround: true,
+      battery: 25,
+      maxBattery: 100,
+      speedMult: 1.85,
+      radShieldBonus: 0.35,
+      color: '#A855F7',
+    },
+  ];
+}
+
+export function createMapStructures(): MapStructure[] {
+  return [
+    {
+      id: 'st_story_1',
+      kind: 'STORY_TERMINAL',
+      name: 'Civil Defense Siren Box',
+      x: 330,
+      y: GROUND_Y,
+      storyId: 'log_2',
+    },
+    {
+      id: 'st_pump_1',
+      kind: 'WATER_PUMP',
+      name: 'Hand Water Cistern',
+      x: 1300,
+      y: GROUND_Y,
+      usedToday: false,
+    },
+    {
+      id: 'st_vend_1',
+      kind: 'VENDING_MACHINE',
+      name: 'Metro Ration Dispenser',
+      x: 1790,
+      y: GROUND_Y,
+      usedToday: false,
+    },
+    {
+      id: 'st_story_2',
+      kind: 'STORY_TERMINAL',
+      name: "Mayor's Notice Board",
+      x: 2680,
+      y: GROUND_Y,
+      storyId: 'log_3',
+    },
+    {
+      id: 'st_decon_1',
+      kind: 'DECON_SHOWER',
+      name: 'Street Decon Booth',
+      x: 3180,
+      y: GROUND_Y,
+      usedToday: false,
+    },
+    {
+      id: 'st_radio_1',
+      kind: 'RADIO_TOWER',
+      name: 'Overpass Beacon Dish',
+      x: 3770,
+      y: 295,
+      storyId: 'log_4',
+      usedToday: false,
+    },
+    {
+      id: 'st_story_3',
+      kind: 'STORY_TERMINAL',
+      name: 'Clinic Quarantine Log',
+      x: 4540,
+      y: GROUND_Y,
+      storyId: 'log_5',
+    },
+    {
+      id: 'st_decon_2',
+      kind: 'DECON_SHOWER',
+      name: 'Hospital Decon Arch',
+      x: 4920,
+      y: GROUND_Y,
+      usedToday: false,
+    },
+    {
+      id: 'st_story_4',
+      kind: 'STORY_TERMINAL',
+      name: 'Metro Grid Control',
+      x: 4520,
+      y: TUNNEL_FLOOR_Y,
+      storyId: 'log_6',
+    },
+    {
+      id: 'st_vend_2',
+      kind: 'VENDING_MACHINE',
+      name: 'Depot Supply Kiosk',
+      x: 6410,
+      y: GROUND_Y,
+      usedToday: false,
+    },
+    {
+      id: 'st_story_5',
+      kind: 'STORY_TERMINAL',
+      name: 'Rail Yard Black Box',
+      x: 7410,
+      y: 355,
+      storyId: 'log_7',
+    },
+  ];
+}
+
+export function createStoryLogs(): StoryEntry[] {
+  return [
+    {
+      id: 'log_1',
+      chapter: 1,
+      title: 'Day Zero: Shelter 04 Awakens',
+      location: 'Shelter 04 Airlock',
+      body: 'At 06:14, Project Beacon sirens tore across Ashford Valley before the flash whitened the sky. Shelter 04 sealed just in time—but ten townsfolk never made it inside. Charge your Hazmat Suit, keep your portable Power Bank topped off, and bring everyone home.',
+      discovered: true,
+    },
+    {
+      id: 'log_2',
+      chapter: 2,
+      title: 'Civil Defense Directive 09',
+      location: 'Bunker Outskirts',
+      body: 'Emergency broadcast tape: "Ashfall cloud moving east-to-west. Standard clothing offers zero protection—only powered Hazmat rigs or armored cabs shield against fallout particles. Utility E-Scooters and solar relays remain active along Highway 4."',
+      discovered: false,
+      rewardText: '+6 Caps & Radio Map Ping',
+    },
+    {
+      id: 'log_3',
+      chapter: 3,
+      title: "Mayor Harlan's Last Dispatch",
+      location: 'Shattered Main Street',
+      body: '"We split the town into three safe zones: Valley Grocer, Mercy Pharmacy, and Iron Hardware. Shopkeepers refused to abandon the wounded. If anyone from Shelter 04 reads this—keep the trades alive and watch the subway grates; crawlers nested below."',
+      discovered: false,
+      rewardText: '+8 Caps & +1 Rad-Pills',
+    },
+    {
+      id: 'log_4',
+      chapter: 4,
+      title: 'Project Beacon Frequency',
+      location: 'Overpass Beacon Dish',
+      body: 'The dish locked onto an automated military orbital relay: "Regional evacuation convoys diverted to Shelter 07 Rail Citadel. Any surviving engineer carrying high-capacity Power Banks can restart dead substations with salvaged scrap."',
+      discovered: false,
+      rewardText: '+10 Caps & +2 Ammo',
+    },
+    {
+      id: 'log_5',
+      chapter: 5,
+      title: 'Dr. Vance & St. Jude Triage',
+      location: 'St. Jude Clinic',
+      body: 'Quarantine log #44: "Radiation sickness spikes fast once suit batteries hit zero. We stockpiled Armor Plates, Iodine Rad-Pills, and Charcoal Filter Masks across upper wards—take what you need to survive the Crater Yard."',
+      discovered: false,
+      rewardText: '+1 Medkit & +1 Filter Mask',
+    },
+    {
+      id: 'log_6',
+      chapter: 6,
+      title: 'Beneath the Ash: Metro Grid',
+      location: 'Deep Metro Tunnel',
+      body: 'Maintenance slate: "Subway cables still carry trickle current from Geothermal Shaft 3. The tunnels shield travelers from sky storms, though Tunnel Crawlers hunt by sound. Keep a spare weapon ready."',
+      discovered: false,
+      rewardText: '+12 Caps & +2 Scrap',
+    },
+    {
+      id: 'log_7',
+      chapter: 7,
+      title: 'The Black Box of Train 404',
+      location: 'Crater Rail Yard',
+      body: 'Flight recorder from the derailed relief train: "Cargo manifest intact—EXO-SUIT prototype and Scout Rifle secured in the gantry safes. If all ten Ashford survivors reach shelter, the valley can rebuild."',
+      discovered: false,
+      rewardText: '+15 Caps & +1 Armor Plate',
+    },
+    {
+      id: 'log_8',
+      chapter: 8,
+      title: 'A New Dawn for Ashford',
+      location: 'Bunker Network Complete',
+      body: 'With all ten survivors sheltered and the radiation grid stabilized, Shelter 04 transmits the first all-clear signal since the blast. Ashford Valley endures.',
+      discovered: false,
     },
   ];
 }
@@ -442,6 +758,31 @@ export function createLootContainers(): LootContainer[] {
       rewardAmount: 4,
       rewardCaps: 20,
       rewardAmmo: 6,
+      rewardExtraSupply: 'ARMOR_PLATE',
+    },
+    {
+      id: 'lc_16',
+      x: 760,
+      y: 245,
+      kind: 'MED_CABINET',
+      rarity: 'UNCOMMON',
+      searched: false,
+      rewardSupply: 'RAD_PILLS',
+      rewardAmount: 2,
+      rewardCaps: 8,
+      rewardExtraSupply: 'FILTER_MASK',
+    },
+    {
+      id: 'lc_17',
+      x: 3680,
+      y: 295,
+      kind: 'LOCKER',
+      rarity: 'RARE',
+      searched: false,
+      rewardSupply: 'ARMOR_PLATE',
+      rewardAmount: 2,
+      rewardCaps: 14,
+      rewardAmmo: 4,
     },
   ];
 }
@@ -451,12 +792,15 @@ export function createSupplyNodes(): SupplyNode[] {
   const defs: Array<[number, number, SupplyKind, number, SupplyNode['rarity']]> = [
     [680, 315, 'WATER', 2, 'COMMON'],
     [930, TUNNEL_FLOOR_Y - 26, 'SCRAP', 2, 'UNCOMMON'],
+    [1180, 320, 'RAD_PILLS', 1, 'UNCOMMON'],
     [1600, 240, 'FOOD', 2, 'COMMON'],
     [2140, 350, 'FUEL', 2, 'UNCOMMON'],
     [2500, TUNNEL_FLOOR_Y - 26, 'RAD_AWAY', 2, 'RARE'],
+    [2910, 345, 'ARMOR_PLATE', 1, 'UNCOMMON'],
     [3270, 315, 'FOOD', 2, 'COMMON'],
     [3860, 265, 'SCRAP', 3, 'UNCOMMON'],
     [4580, 235, 'MEDKIT', 2, 'RARE'],
+    [4870, 285, 'FILTER_MASK', 1, 'RARE'],
     [5220, TUNNEL_FLOOR_Y - 26, 'FUEL', 3, 'RARE'],
     [6060, 338, 'WATER', 3, 'UNCOMMON'],
     [6660, 232, 'RAD_AWAY', 2, 'RARE'],
@@ -849,6 +1193,11 @@ export function createInitialWorld(): WorldState {
     returnTownY: GROUND_Y - 42,
     bunkers: createInitialBunkers(),
     shops: createShops(),
+    chargeStations: createChargeStations(),
+    vehicles: createVehicles(),
+    structures: createMapStructures(),
+    storyLogs: createStoryLogs(),
+    activeCharging: null,
     interior: {
       bunkerRoom: 'HALL',
       playerX: 165,
@@ -884,6 +1233,13 @@ export function createInitialWorld(): WorldState {
       stamina: 100,
       radiation: 0,
       suitCharge: 100,
+      suitMaxCharge: 100,
+      powerBankCharge: 60,
+      powerBankMax: 60,
+      armorShield: 0,
+      radPillsTimer: 0,
+      filterMaskTimer: 0,
+      ridingVehicleId: null,
       ammo: 6,
       equippedWeapon: 'CROWBAR',
       ownedWeapons: ['CROWBAR'],
@@ -910,18 +1266,26 @@ export function createInitialWorld(): WorldState {
       radAway: 2,
       fuel: 4,
       scrap: 4,
+      armorPlate: 1,
+      radPills: 1,
+      filterMask: 0,
     },
-    backpack: emptySupplies(),
+    backpack: {
+      ...emptySupplies(),
+      armorPlate: 1,
+    },
     upgrades: {
       bootsLevel: 0,
       maskLevel: 0,
       packLevel: 0,
       crowbarLevel: 0,
+      powerBankLevel: 0,
+      suitCapLevel: 0,
     },
     particles: [],
     floatingTexts: [],
     lastMessage:
-      'Welcome to Shelter 04! Walk through the armored doors to visit each room, recharge your Hazmat Suit, and exit left to explore.',
+      'Day Zero: Welcome to Shelter 04! Charge your Suit & Power Bank, grab gear, and read field terminals to uncover Ashford Valley.',
     lastMessageTimer: 6.5,
     cameraX: 0,
     cameraY: 0,
@@ -931,4 +1295,36 @@ export function createInitialWorld(): WorldState {
     causeOfDeath: null,
     activeInteraction: null,
   };
+}
+
+export function ensureWorldDefaults(world: WorldState): WorldState {
+  if (!world.chargeStations) world.chargeStations = createChargeStations();
+  if (!world.vehicles) world.vehicles = createVehicles();
+  if (!world.structures) world.structures = createMapStructures();
+  if (!world.storyLogs) world.storyLogs = createStoryLogs();
+  if (world.activeCharging === undefined) world.activeCharging = null;
+
+  world.upgrades.powerBankLevel = world.upgrades.powerBankLevel ?? 0;
+  world.upgrades.suitCapLevel = world.upgrades.suitCapLevel ?? 0;
+
+  world.player.suitMaxCharge = getSuitMaxCharge(world.upgrades);
+  world.player.powerBankMax = getPowerBankMax(world.upgrades);
+  if (world.player.powerBankCharge === undefined) {
+    world.player.powerBankCharge = world.player.powerBankMax;
+  }
+  world.player.armorShield = world.player.armorShield ?? 0;
+  world.player.radPillsTimer = world.player.radPillsTimer ?? 0;
+  world.player.filterMaskTimer = world.player.filterMaskTimer ?? 0;
+  if (world.player.ridingVehicleId === undefined) {
+    world.player.ridingVehicleId = null;
+  }
+
+  world.backpack.armorPlate = world.backpack.armorPlate ?? 0;
+  world.backpack.radPills = world.backpack.radPills ?? 0;
+  world.backpack.filterMask = world.backpack.filterMask ?? 0;
+  world.bunkerSupplies.armorPlate = world.bunkerSupplies.armorPlate ?? 0;
+  world.bunkerSupplies.radPills = world.bunkerSupplies.radPills ?? 0;
+  world.bunkerSupplies.filterMask = world.bunkerSupplies.filterMask ?? 0;
+
+  return world;
 }

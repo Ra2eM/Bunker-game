@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {
   AlertTriangle,
   BatteryCharging,
+  BookOpen,
   Droplets,
   Flame,
   HeartPulse,
@@ -12,7 +13,8 @@ import {
   Utensils,
   Wrench,
 } from 'lucide-react';
-import {Survivor, WorldState} from '../game/types';
+import {Survivor, Upgrades, WorldState} from '../game/types';
+import {getPowerBankMax, getSuitMaxCharge} from '../game/world';
 
 interface BunkerModalProps {
   world: WorldState;
@@ -27,7 +29,8 @@ interface BunkerModalProps {
   onUseCafeteria: () => void;
   onUseMedbay: () => void;
   onOpenWardrobe: () => void;
-  onUpgrade: (key: 'bootsLevel' | 'maskLevel' | 'packLevel' | 'crowbarLevel') => void;
+  onOpenStory: () => void;
+  onUpgrade: (key: keyof Upgrades) => void;
   onStartNextDay: () => void;
   onExitBunker: () => void;
 }
@@ -54,6 +57,7 @@ export function BunkerModal({
   onUseCafeteria,
   onUseMedbay,
   onOpenWardrobe,
+  onOpenStory,
   onUpgrade,
   onStartNextDay,
   onExitBunker,
@@ -65,6 +69,8 @@ export function BunkerModal({
   const missing = world.survivors.filter((s) => s.status !== 'IN_BUNKER');
   const sup = world.bunkerSupplies;
   const pack = world.backpack;
+  const suitMax = getSuitMaxCharge(world.upgrades);
+  const bankMax = getPowerBankMax(world.upgrades);
 
   const activeBunker = world.bunkers.find((b) => b.id === world.activeBunkerId);
   const fuelNeeded = 1 + Math.floor(inBunker.length / 4);
@@ -84,11 +90,23 @@ export function BunkerModal({
     sup.fuel + pack.fuel >= crisisFuelCost;
 
   const upgradeItems: Array<{
-    key: 'bootsLevel' | 'maskLevel' | 'packLevel' | 'crowbarLevel';
+    key: keyof Upgrades;
     name: string;
     desc: string;
     level: number;
   }> = [
+    {
+      key: 'powerBankLevel',
+      name: 'Power Bank Capacity',
+      desc: `Increases portable Power Bank storage (+40 per level · max ${bankMax + 40})`,
+      level: world.upgrades.powerBankLevel ?? 0,
+    },
+    {
+      key: 'suitCapLevel',
+      name: 'Suit Battery Cell',
+      desc: `Expands Radiation Suit max capacity (+40 per level · max ${suitMax + 40})`,
+      level: world.upgrades.suitCapLevel ?? 0,
+    },
     {
       key: 'bootsLevel',
       name: 'Exo-Boots',
@@ -180,12 +198,15 @@ export function BunkerModal({
         <div className="px-3 sm:px-5 py-2 border-b border-white/10 bg-[#111315] flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={onRechargeSuit}
+            onClick={() => {
+              onRechargeSuit();
+              onExitBunker();
+            }}
             disabled={world.crisis?.kind === 'GENERATOR'}
             className="min-h-[34px] px-2.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 border border-sky-400/35 text-sky-200 text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
           >
             <BatteryCharging className="w-3.5 h-3.5" />
-            Suit Dock ({Math.round(world.player.suitCharge)}%)
+            Charge Dock ({Math.round(world.player.suitCharge)}/{suitMax} · Bank {Math.round(world.player.powerBankCharge ?? 0)}/{bankMax})
           </button>
 
           <button
@@ -213,6 +234,15 @@ export function BunkerModal({
           >
             <Shirt className="w-3.5 h-3.5" />
             Outfits ({world.player.ownedOutfits.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenStory}
+            className="min-h-[34px] px-2.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-400/30 text-amber-200 text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            Story Logs
           </button>
         </div>
 

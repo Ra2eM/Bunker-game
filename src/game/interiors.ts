@@ -1,4 +1,4 @@
-import {updatePlayerStamina} from './engine';
+import {stepActiveCharging, updatePlayerStamina} from './engine';
 import {OUTFITS, WEAPONS} from './items';
 import {sound} from './sound';
 import {
@@ -242,6 +242,8 @@ export function stepInterior(
     world.transitionTimer = Math.max(0, world.transitionTimer - clampedDt);
   }
 
+  stepActiveCharging(world, clampedDt);
+
   // Stamina, Sprint, Low-Stamina Slowdown & Suit Speed inside rooms
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   const {isSprinting, speedMultiplier} = updatePlayerStamina(
@@ -413,7 +415,7 @@ export function stepInterior(
       if (px <= 135) {
         interaction = {kind: 'EXIT_INTERIOR', label: 'Exit to Town'};
       } else if (px >= 165 && px <= 265) {
-        interaction = {kind: 'SUIT_DOCK', label: 'Recharge Suit'};
+        interaction = {kind: 'SUIT_DOCK', label: 'Charge Suit & Bank'};
       } else {
         const nearDoor = HALL_DOORS.find(
           (d) => Math.abs(px + 13 - (d.x + 32)) < 46
@@ -587,6 +589,40 @@ export function renderInterior(
   ctx.fillRect(-6 + legSwing, 11, 5, 10);
   ctx.fillRect(2 - legSwing, 11, 5, 10);
   ctx.restore();
+
+  if (world.activeCharging && world.scene === 'BUNKER_INTERIOR') {
+    const px = intr.playerX + 13;
+    const py = intr.playerY - 46;
+    if (world.activeCharging.target === 'BUNKER_DOCK') {
+      const dockX = room === 'GENERATOR' ? 760 : 216;
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(dockX, INTERIOR_FLOOR_Y - 72);
+      ctx.lineTo(px, intr.playerY + 18);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(17, 19, 21, 0.94)';
+    ctx.fillRect(px - 75, py - 16, 150, 22);
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(px - 75, py - 16, 150, 22);
+    ctx.fillStyle = '#0EA5E9';
+    ctx.fillRect(
+      px - 71,
+      py - 2,
+      142 * Math.max(0, Math.min(1, world.activeCharging.progress)),
+      4
+    );
+    ctx.fillStyle = '#BAE6FD';
+    ctx.font = '700 10px "Barlow Condensed", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      `${world.activeCharging.label} ${Math.round(world.activeCharging.progress * 100)}%`,
+      px,
+      py - 5
+    );
+  }
 
   if (world.activeInteraction) {
     const px = intr.playerX + 13;

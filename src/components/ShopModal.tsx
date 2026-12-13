@@ -98,8 +98,24 @@ const SHOP_STOCK: Record<ShopId, ShopListing[]> = {
       rarity: 'UNCOMMON',
     },
     {
+      kind: 'SUPPLY',
+      supplyKind: 'RAD_PILLS',
+      name: 'Iodine Rad-Pills (65s Shield)',
+      amount: 1,
+      buyPrice: 11,
+      rarity: 'UNCOMMON',
+    },
+    {
+      kind: 'SUPPLY',
+      supplyKind: 'FILTER_MASK',
+      name: 'Filter Respirator (45s Air Block)',
+      amount: 1,
+      buyPrice: 15,
+      rarity: 'RARE',
+    },
+    {
       kind: 'SUIT_CELL',
-      name: 'Suit Battery Cell (+55% Charge)',
+      name: 'Suit Battery Cell (+55 Charge)',
       chargeAmount: 55,
       buyPrice: 14,
       rarity: 'RARE',
@@ -122,6 +138,14 @@ const SHOP_STOCK: Record<ShopId, ShopListing[]> = {
     {kind: 'WEAPON', weaponId: 'BASEBALL_BAT', buyPrice: 28},
     {kind: 'WEAPON', weaponId: 'PISTOL', buyPrice: 44},
     {kind: 'AMMO', name: 'Ammo Box (+8 Rounds)', amount: 8, buyPrice: 14, rarity: 'UNCOMMON'},
+    {
+      kind: 'SUPPLY',
+      supplyKind: 'ARMOR_PLATE',
+      name: 'Ceramic Armor Plate (+45 Shield)',
+      amount: 1,
+      buyPrice: 18,
+      rarity: 'UNCOMMON',
+    },
     {kind: 'WEAPON', weaponId: 'MACHETE', buyPrice: 60},
     {kind: 'WEAPON', weaponId: 'SHOTGUN', buyPrice: 82},
     {kind: 'WEAPON', weaponId: 'RIFLE', buyPrice: 120},
@@ -160,6 +184,12 @@ function getPackQty(world: WorldState, kind: SupplyKind): number {
       return world.backpack.fuel;
     case 'SCRAP':
       return world.backpack.scrap;
+    case 'ARMOR_PLATE':
+      return world.backpack.armorPlate ?? 0;
+    case 'RAD_PILLS':
+      return world.backpack.radPills ?? 0;
+    case 'FILTER_MASK':
+      return world.backpack.filterMask ?? 0;
   }
 }
 
@@ -182,6 +212,9 @@ export function ShopModal({
     {kind: 'RAD_AWAY', name: 'Rad-Away', price: 4},
     {kind: 'FUEL', name: 'Fuel', price: 5},
     {kind: 'SCRAP', name: 'Scrap', price: 4},
+    {kind: 'ARMOR_PLATE', name: 'Armor Plate', price: 6},
+    {kind: 'RAD_PILLS', name: 'Rad-Pills', price: 4},
+    {kind: 'FILTER_MASK', name: 'Filter Mask', price: 5},
   ];
 
   return (

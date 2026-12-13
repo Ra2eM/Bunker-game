@@ -16,12 +16,13 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import {BackpackModal} from './components/BackpackModal';
+import {BackpackModal, BackpackUseKind} from './components/BackpackModal';
 import {BuildBunkerModal} from './components/BuildBunkerModal';
 import {BunkerModal} from './components/BunkerModal';
 import {CloudSaveModal} from './components/CloudSaveModal';
 import {HudOverlay} from './components/HudOverlay';
 import {ShopListing, ShopModal} from './components/ShopModal';
+import {StoryModal} from './components/StoryModal';
 import {TitleScreen} from './components/TitleScreen';
 import {TouchControls} from './components/TouchControls';
 import {WardrobeModal} from './components/WardrobeModal';
@@ -36,7 +37,9 @@ import {
   renderWorld,
   setToast,
   startNextDay,
+  startTimedCharging,
   stepWorld,
+  togglePowerBankTransfer,
   toggleRadiationSuit,
   useFieldMed,
   VIRTUAL_HEIGHT,
@@ -45,7 +48,6 @@ import {enterBunkerScene} from './game/interiors';
 import {OUTFITS, WEAPONS} from './game/items';
 import {sound} from './game/sound';
 import {
-  clearActiveSave,
   exportSaveToFile,
   loadSavedWorld,
   loadStats,
@@ -59,10 +61,16 @@ import {
   OutfitId,
   ShopId,
   SupplyKind,
+  Upgrades,
   WeaponId,
   WorldState,
 } from './game/types';
-import {addSupply, createInitialWorld} from './game/world';
+import {
+  addSupply,
+  createInitialWorld,
+  getPowerBankMax,
+  getSuitMaxCharge,
+} from './game/world';
 
 export default function App() {
   const [screen, setScreen] = useState<GameScreen>('TITLE_MENU');
@@ -84,6 +92,8 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [cloudSavesOpen, setCloudSavesOpen] = useState(false);
   const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [activeStoryId, setActiveStoryId] = useState<string | null>(null);
+  const [deathBackupNotice, setDeathBackupNotice] = useState<string | null>(null);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pauseFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -234,10 +244,43 @@ export default function App() {
     }
   }, [startNewGame]);
 
+  const restartAtLastSave = useCallback(() => {
+    sound.unlock();
+    const loaded = loadSavedWorld();
+    if (loaded) {
+      loaded.player.hp = Math.max(35, loaded.player.hp);
+      loaded.player.invulnTimer = 2.0;
+      loaded.activeCharging = null;
+      loaded.causeOfDeath = null;
+      worldRef.current = loaded;
+      saveWorld(loaded);
+      setToast(loaded, 'Resumed from your last saved checkpoint.', 3.2);
+      setDeathBackupNotice(null);
+      setHud(buildHudSnapshot(loaded));
+      setScreen('PLAYING');
+    } else if (firebaseUser && firebaseUser.emailVerified) {
+      setDeathBackupNotice(
+        'No local save checkpoint found—open Cloud Saves to restore a cloud slot.'
+      );
+      setCloudSavesOpen(true);
+    } else {
+      setDeathBackupNotice(
+        'No local save found yet. Sign in to Google Cloud Saves or start a fresh run.'
+      );
+    }
+  }, [firebaseUser]);
+
   const openBackpack = useCallback(() => {
     sound.unlock();
     setModalVersion((v) => v + 1);
     setScreen('BACKPACK');
+  }, []);
+
+  const openStoryArchive = useCallback((storyId: string | null = null) => {
+    sound.unlock();
+    setActiveStoryId(storyId);
+    setModalVersion((v) => v + 1);
+    setScreen('STORY');
   }, []);
 
   // Continuous auto-save every 8s while playing + on tab hide/close
@@ -245,6 +288,7 @@ export default function App() {
     if (screen === 'TITLE_MENU' || screen === 'GAME_OVER') return;
 
     const persistNow = () => {
+      if (worldRef.current.player.hp <= 0) return;
       saveWorld(worldRef.current);
       setSaveSummary(loadStats());
     };
@@ -350,6 +394,7 @@ export default function App() {
             screen === 'SHOP' ||
             screen === 'BUILD_BUNKER' ||
             screen === 'WARDROBE' ||
+            screen === 'STORY' ||
             screen === 'BUNKER')
         ) {
           setScreen('PLAYING');
@@ -357,6 +402,8 @@ export default function App() {
           (e.code === 'KeyB' || e.code === 'KeyI') &&
           screen === 'BACKPACK'
         ) {
+          setScreen('PLAYING');
+        } else if (e.code === 'KeyL' && screen === 'STORY') {
           setScreen('PLAYING');
         }
         return;
@@ -385,6 +432,10 @@ export default function App() {
         toggleRadiationSuit(worldRef.current);
         setHud(buildHudSnapshot(worldRef.current));
       }
+      if (code === 'KeyR') {
+        togglePowerBankTransfer(worldRef.current);
+        setHud(buildHudSnapshot(worldRef.current));
+      }
       if (code === 'KeyE') {
         inp.interactJustPressed = true;
       }
@@ -395,9 +446,14 @@ export default function App() {
       if (code === 'KeyB' || code === 'KeyI') {
         openBackpack();
       }
+      if (code === 'KeyL') {
+        openStoryArchive(null);
+      }
       if (code === 'Escape' || code === 'KeyP') {
-        saveWorld(worldRef.current);
-        setSaveSummary(loadStats());
+        if (worldRef.current.player.hp > 0) {
+          saveWorld(worldRef.current);
+          setSaveSummary(loadStats());
+        }
         setSaveFeedback(null);
         setScreen('PAUSED');
       }
@@ -422,7 +478,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [screen, openBackpack, touchRunActive, cloudSavesOpen]);
+  }, [screen, openBackpack, openStoryArchive, touchRunActive, cloudSavesOpen]);
 
   // Main 60fps Game Loop
   useEffect(() => {
@@ -476,6 +532,12 @@ export default function App() {
               setModalVersion((v) => v + 1);
               setScreen('WARDROBE');
             },
+            onOpenStoryLog: (storyId) => {
+              saveWorld(worldRef.current);
+              setActiveStoryId(storyId ?? null);
+              setModalVersion((v) => v + 1);
+              setScreen('STORY');
+            },
             onTriggerSurvivorPerk: (survivorId) => {
               handleTriggerSurvivorPerk(survivorId);
             },
@@ -496,7 +558,7 @@ export default function App() {
             },
             onGameOver: (reason) => {
               worldRef.current.causeOfDeath = reason;
-              clearActiveSave();
+              setDeathBackupNotice(null);
               setSaveSummary(loadStats());
               setScreen('GAME_OVER');
             },
@@ -609,11 +671,9 @@ export default function App() {
       sound.playPickup(true);
     });
 
-  const handleUpgrade = (
-    key: 'bootsLevel' | 'maskLevel' | 'packLevel' | 'crowbarLevel'
-  ) =>
+  const handleUpgrade = (key: keyof Upgrades) =>
     mutateWorld((w) => {
-      const lvl = w.upgrades[key];
+      const lvl = w.upgrades[key] ?? 0;
       if (lvl >= 3) return;
       const scrapCost = 2 + lvl * 2;
       const fuelCost = 1 + lvl;
@@ -624,6 +684,8 @@ export default function App() {
         w.bunkerSupplies.scrap -= scrapCost;
         w.bunkerSupplies.fuel -= fuelCost;
         w.upgrades[key] = lvl + 1;
+        w.player.suitMaxCharge = getSuitMaxCharge(w.upgrades);
+        w.player.powerBankMax = getPowerBankMax(w.upgrades);
         sound.playBunkerDoor();
       }
     });
@@ -648,12 +710,28 @@ export default function App() {
   const handleRechargeSuit = () =>
     mutateWorld((w) => {
       if (w.crisis?.kind === 'GENERATOR') {
-        setToast(w, 'Generator Fault! Repair the Generator Room before recharging suits.', 3.5);
+        setToast(
+          w,
+          'Generator Fault! Repair the Generator Room before recharging suits.',
+          3.5
+        );
         return;
       }
-      w.player.suitCharge = 100;
-      sound.playPickup(true);
-      setToast(w, 'Radiation Suit battery charged to 100%!', 2.6);
+      const suitMax = getSuitMaxCharge(w.upgrades);
+      const bankMax = getPowerBankMax(w.upgrades);
+      if (
+        w.player.suitCharge >= suitMax &&
+        (w.player.powerBankCharge ?? 0) >= bankMax
+      ) {
+        setToast(w, 'Suit Battery & Portable Power Bank are already full.', 2.4);
+        return;
+      }
+      startTimedCharging(w, {
+        target: 'BUNKER_DOCK',
+        label: 'Bunker Dock Charging',
+        progress: 0,
+        ratePerSec: 26,
+      });
     });
 
   const handleUseCafeteria = () =>
@@ -823,11 +901,13 @@ export default function App() {
           p.ammo += 4;
           msg = `${s.name} gave you +4 Ammo for your guns!`;
           break;
-        case 'surv_10': // Maya - Rail Engineer
-          p.suitCharge = Math.min(100, p.suitCharge + 40);
+        case 'surv_10': { // Maya - Rail Engineer
+          const suitMax = getSuitMaxCharge(w.upgrades);
+          p.suitCharge = Math.min(suitMax, p.suitCharge + 45);
           w.bunkerSupplies.fuel += 2;
-          msg = `${s.name} boosted Suit Charge +40% & added +2 Fuel!`;
+          msg = `${s.name} boosted Suit Charge +45 & added +2 Fuel!`;
           break;
+        }
         default:
           w.caps += 5;
           msg = `${s.name} gave you +5 Caps.`;
@@ -871,11 +951,10 @@ export default function App() {
     });
 
   // Backpack item actions
-  const handleUseBackpackItem = (
-    kind: 'FOOD' | 'WATER' | 'MEDKIT' | 'RAD_AWAY' | 'FUEL_CHARGE'
-  ) =>
+  const handleUseBackpackItem = (kind: BackpackUseKind) =>
     mutateWorld((w) => {
       const p = w.player;
+      const suitMax = getSuitMaxCharge(w.upgrades);
       if (
         kind === 'FOOD' &&
         w.backpack.food > 0 &&
@@ -909,12 +988,35 @@ export default function App() {
       } else if (
         kind === 'FUEL_CHARGE' &&
         w.backpack.fuel > 0 &&
-        p.suitCharge < 100
+        p.suitCharge < suitMax
       ) {
         w.backpack.fuel -= 1;
-        p.suitCharge = Math.min(100, p.suitCharge + 40);
+        p.suitCharge = Math.min(suitMax, p.suitCharge + 40);
         sound.playPickup(true);
-        setToast(w, 'Fuel Cell used! Suit Battery +40%.', 2.5);
+        setToast(w, 'Fuel Cell used! Suit Battery +40.', 2.5);
+      } else if (
+        kind === 'ARMOR_PLATE' &&
+        (w.backpack.armorPlate ?? 0) > 0 &&
+        (p.armorShield ?? 0) < 100
+      ) {
+        w.backpack.armorPlate = (w.backpack.armorPlate ?? 0) - 1;
+        p.armorShield = Math.min(100, (p.armorShield ?? 0) + 45);
+        sound.playPickup(true);
+        setToast(
+          w,
+          `Equipped Ceramic Armor Plate! (${Math.round(p.armorShield)} Shield)`,
+          2.8
+        );
+      } else if (kind === 'RAD_PILLS' && (w.backpack.radPills ?? 0) > 0) {
+        w.backpack.radPills = (w.backpack.radPills ?? 0) - 1;
+        p.radPillsTimer = (p.radPillsTimer ?? 0) + 65;
+        sound.playPickup(true);
+        setToast(w, 'Rad-Blocker Pills active! -65% radiation gain for 65s.', 3.0);
+      } else if (kind === 'FILTER_MASK' && (w.backpack.filterMask ?? 0) > 0) {
+        w.backpack.filterMask = (w.backpack.filterMask ?? 0) - 1;
+        p.filterMaskTimer = (p.filterMaskTimer ?? 0) + 45;
+        sound.playPickup(true);
+        setToast(w, 'HEPA Filter Cartridge sealed! Fallout blocked for 45s.', 3.0);
       }
     });
 
@@ -939,6 +1041,21 @@ export default function App() {
         case 'SCRAP':
           if (w.backpack.scrap > 0) w.backpack.scrap -= 1;
           break;
+        case 'ARMOR_PLATE':
+          if ((w.backpack.armorPlate ?? 0) > 0) {
+            w.backpack.armorPlate = (w.backpack.armorPlate ?? 0) - 1;
+          }
+          break;
+        case 'RAD_PILLS':
+          if ((w.backpack.radPills ?? 0) > 0) {
+            w.backpack.radPills = (w.backpack.radPills ?? 0) - 1;
+          }
+          break;
+        case 'FILTER_MASK':
+          if ((w.backpack.filterMask ?? 0) > 0) {
+            w.backpack.filterMask = (w.backpack.filterMask ?? 0) - 1;
+          }
+          break;
       }
     });
 
@@ -946,11 +1063,14 @@ export default function App() {
   const handleBuyShopListing = (listing: ShopListing) =>
     mutateWorld((w) => {
       if (w.caps < listing.buyPrice) return;
+      const suitMax = getSuitMaxCharge(w.upgrades);
       if (listing.kind === 'SUPPLY') {
         w.caps -= listing.buyPrice;
         addSupply(w.backpack, listing.supplyKind, listing.amount);
         sound.playPickup(
-          listing.supplyKind === 'MEDKIT' || listing.supplyKind === 'RAD_AWAY'
+          listing.supplyKind === 'MEDKIT' ||
+            listing.supplyKind === 'RAD_AWAY' ||
+            listing.supplyKind === 'ARMOR_PLATE'
         );
       } else if (listing.kind === 'AMMO') {
         w.caps -= listing.buyPrice;
@@ -959,7 +1079,7 @@ export default function App() {
       } else if (listing.kind === 'SUIT_CELL') {
         w.caps -= listing.buyPrice;
         w.player.suitCharge = Math.min(
-          100,
+          suitMax,
           w.player.suitCharge + listing.chargeAmount
         );
         sound.playPickup(true);
@@ -980,7 +1100,7 @@ export default function App() {
         if (w.scene === 'BUNKER_INTERIOR') {
           w.player.equippedOutfit = listing.outfitId;
           w.player.maxHp = 100 + OUTFITS[listing.outfitId].maxHpBonus;
-          w.player.suitCharge = 100;
+          w.player.suitCharge = suitMax;
           setToast(w, `Bought & equipped ${OUTFITS[listing.outfitId].name}!`, 3);
         } else {
           setToast(
@@ -1013,6 +1133,15 @@ export default function App() {
         sold = true;
       } else if (kind === 'SCRAP' && w.backpack.scrap > 0) {
         w.backpack.scrap -= 1;
+        sold = true;
+      } else if (kind === 'ARMOR_PLATE' && (w.backpack.armorPlate ?? 0) > 0) {
+        w.backpack.armorPlate = (w.backpack.armorPlate ?? 0) - 1;
+        sold = true;
+      } else if (kind === 'RAD_PILLS' && (w.backpack.radPills ?? 0) > 0) {
+        w.backpack.radPills = (w.backpack.radPills ?? 0) - 1;
+        sold = true;
+      } else if (kind === 'FILTER_MASK' && (w.backpack.filterMask ?? 0) > 0) {
+        w.backpack.filterMask = (w.backpack.filterMask ?? 0) - 1;
         sold = true;
       }
       if (sold) {
@@ -1102,6 +1231,7 @@ export default function App() {
                 }}
                 onToggleFullscreen={toggleFullscreen}
                 onOpenBackpack={openBackpack}
+                onOpenStory={() => openStoryArchive(null)}
                 onCycleWeapon={() => {
                   sound.unlock();
                   cycleWeapon(worldRef.current);
@@ -1113,13 +1243,20 @@ export default function App() {
                   saveWorld(worldRef.current);
                   setHud(buildHudSnapshot(worldRef.current));
                 }}
+                onTogglePowerBank={() => {
+                  sound.unlock();
+                  togglePowerBankTransfer(worldRef.current);
+                  setHud(buildHudSnapshot(worldRef.current));
+                }}
                 onTriggerInteraction={() => {
                   sound.unlock();
                   inputRef.current.interactJustPressed = true;
                 }}
                 onPause={() => {
-                  saveWorld(worldRef.current);
-                  setSaveSummary(loadStats());
+                  if (worldRef.current.player.hp > 0) {
+                    saveWorld(worldRef.current);
+                    setSaveSummary(loadStats());
+                  }
                   setSaveFeedback(null);
                   setScreen('PAUSED');
                 }}
@@ -1129,6 +1266,10 @@ export default function App() {
                 <TouchControls
                   interactionLabel={hud.interaction?.label ?? null}
                   canFieldMed={canFieldMed && hud.scene === 'TOWN'}
+                  canPowerBank={
+                    (hud.powerBankCharge > 0 && hud.suitCharge < hud.suitMaxCharge) ||
+                    hud.activeCharging?.target === 'POWER_BANK_TRANSFER'
+                  }
                   showAttack={hud.scene === 'TOWN'}
                   equippedWeapon={hud.equippedWeapon}
                   ownedWeaponCount={hud.ownedWeapons.length}
@@ -1171,6 +1312,11 @@ export default function App() {
                     useFieldMed(worldRef.current);
                     setHud(buildHudSnapshot(worldRef.current));
                   }}
+                  onPowerBank={() => {
+                    sound.unlock();
+                    togglePowerBankTransfer(worldRef.current);
+                    setHud(buildHudSnapshot(worldRef.current));
+                  }}
                 />
               )}
             </>
@@ -1181,6 +1327,12 @@ export default function App() {
               key={modalVersion}
               world={worldRef.current}
               onUseItem={handleUseBackpackItem}
+              onTogglePowerBank={() => {
+                sound.unlock();
+                togglePowerBankTransfer(worldRef.current);
+                setModalVersion((v) => v + 1);
+                setHud(buildHudSnapshot(worldRef.current));
+              }}
               onDropItem={handleDropBackpackItem}
               onEquipWeapon={handleEquipWeapon}
               onEquipOutfit={handleEquipOutfit}
@@ -1194,6 +1346,15 @@ export default function App() {
               world={worldRef.current}
               onEquipOutfit={handleEquipOutfit}
               onRechargeSuit={handleRechargeSuit}
+              onClose={() => setScreen('PLAYING')}
+            />
+          )}
+
+          {screen === 'STORY' && (
+            <StoryModal
+              key={modalVersion}
+              logs={worldRef.current.storyLogs ?? []}
+              initialStoryId={activeStoryId}
               onClose={() => setScreen('PLAYING')}
             />
           )}
@@ -1237,6 +1398,7 @@ export default function App() {
                 setModalVersion((v) => v + 1);
                 setScreen('WARDROBE');
               }}
+              onOpenStory={() => openStoryArchive(null)}
               onUpgrade={handleUpgrade}
               onStartNextDay={handleStartNextDay}
               onExitBunker={() => setScreen('PLAYING')}
@@ -1275,10 +1437,13 @@ export default function App() {
                       </p>
                       <div className="grid grid-cols-2 gap-1.5 text-xs font-mono-tabular text-[#D6CFC2]">
                         <span>Health: {hud.hp}/{hud.maxHp}</span>
+                        <span>Armor: {hud.armorShield}</span>
                         <span>Hunger: {hud.hunger}%</span>
                         <span>Stamina: {hud.stamina}%</span>
                         <span>Radiation: {hud.radiation}%</span>
-                        <span>Suit: {hud.wearingSuit ? `${hud.suitCharge}%` : 'OFF'}</span>
+                        <span>Suit: {hud.wearingSuit ? `${hud.suitCharge}/${hud.suitMaxCharge}` : 'OFF'}</span>
+                        <span>Bank: {hud.powerBankCharge}/{hud.powerBankMax}</span>
+                        <span>Logs: {hud.discoveredStoryCount}/{hud.totalStoryCount}</span>
                         <span>Saved: {hud.rescuedCount}/{hud.totalSurvivors}</span>
                       </div>
                     </div>
@@ -1290,15 +1455,17 @@ export default function App() {
                       <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] text-[#9CA3AF]">
                         <span>Move: A / D or Arrows</span>
                         <span>Run: Shift (drains stamina)</span>
-                        <span>Jump: Space / W</span>
+                        <span>Jump / Exit Ride: Space / W</span>
                         <span>Attack / Fire: F / J</span>
-                        <span>Interact / Doors: E</span>
-                        <span>Suit On/Off: V</span>
+                        <span>Interact / Ride / Charge: E</span>
+                        <span>Suit On/Off (Bunker): V</span>
+                        <span>Power Bank Transfer: R</span>
+                        <span>Story Archive: L</span>
                         <span>Swap Weapon: Q</span>
                         <span>Backpack: B / I</span>
                       </div>
                       <p className="text-[11px] text-[#9CA3AF] pt-1 border-t border-white/10">
-                        Take your Radiation Suit off inside the bunker or clean zones to move faster and save stamina. Stand still to recover low stamina.
+                        Plug in your Power Bank (R) on long runs, recharge Suits & Electric Transports at Map Charge Stations, and check terminals for Ashford Valley story logs.
                       </p>
                     </div>
                   </div>
@@ -1517,25 +1684,69 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={startNewGame}
-                    className="flex-1 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-sm transition"
-                  >
-                    Play Again
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSaveSummary(loadStats());
-                      setScreen('TITLE_MENU');
-                    }}
-                    className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-sm transition"
-                  >
-                    Title
-                  </button>
-                </div>
+                {deathBackupNotice && screen === 'GAME_OVER' && (
+                  <div className="rounded-xl bg-amber-500/15 border border-amber-400/35 px-3 py-2 text-xs text-amber-200">
+                    {deathBackupNotice}
+                  </div>
+                )}
+
+                {screen === 'GAME_OVER' ? (
+                  <div className="space-y-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={restartAtLastSave}
+                      className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-sm transition"
+                    >
+                      Restart at Last Save
+                    </button>
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCloudSavesOpen(true)}
+                        className="min-h-[40px] px-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-xs transition"
+                      >
+                        Cloud Saves
+                      </button>
+                      <button
+                        type="button"
+                        onClick={startNewGame}
+                        className="min-h-[40px] px-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/30 text-red-200 font-semibold text-xs transition"
+                      >
+                        New Run
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSaveSummary(loadStats());
+                          setScreen('TITLE_MENU');
+                        }}
+                        className="min-h-[40px] px-2 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
+                      >
+                        Title
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={startNewGame}
+                      className="flex-1 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-sm transition"
+                    >
+                      Play Again
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSaveSummary(loadStats());
+                        setScreen('TITLE_MENU');
+                      }}
+                      className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-sm transition"
+                    >
+                      Title
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}

@@ -9,21 +9,42 @@ import {
   Flame,
   HeartPulse,
   Lock,
+  Pill,
+  PlugZap,
   Radiation,
+  Shield,
   Shirt,
   Trash2,
   Users,
   Utensils,
+  Wind,
   Wrench,
   X,
 } from 'lucide-react';
 import {OUTFITS, RARITY_META, WEAPONS} from '../game/items';
 import {OutfitId, SupplyKind, WeaponId, WorldState} from '../game/types';
-import {getBackpackCap, getMaxEscort, sumSupplies} from '../game/world';
+import {
+  getBackpackCap,
+  getMaxEscort,
+  getPowerBankMax,
+  getSuitMaxCharge,
+  sumSupplies,
+} from '../game/world';
+
+export type BackpackUseKind =
+  | 'FOOD'
+  | 'WATER'
+  | 'MEDKIT'
+  | 'RAD_AWAY'
+  | 'FUEL_CHARGE'
+  | 'ARMOR_PLATE'
+  | 'RAD_PILLS'
+  | 'FILTER_MASK';
 
 interface BackpackModalProps {
   world: WorldState;
-  onUseItem: (kind: 'FOOD' | 'WATER' | 'MEDKIT' | 'RAD_AWAY' | 'FUEL_CHARGE') => void;
+  onUseItem: (kind: BackpackUseKind) => void;
+  onTogglePowerBank: () => void;
   onDropItem: (kind: SupplyKind) => void;
   onEquipWeapon: (weaponId: WeaponId) => void;
   onEquipOutfit: (outfitId: OutfitId) => void;
@@ -33,6 +54,7 @@ interface BackpackModalProps {
 export function BackpackModal({
   world,
   onUseItem,
+  onTogglePowerBank,
   onDropItem,
   onEquipWeapon,
   onEquipOutfit,
@@ -43,12 +65,15 @@ export function BackpackModal({
   const p = world.player;
   const load = sumSupplies(pack);
   const cap = getBackpackCap(world.upgrades);
+  const suitMax = getSuitMaxCharge(world.upgrades);
+  const bankMax = getPowerBankMax(world.upgrades);
+  const bankCharge = Math.round(p.powerBankCharge ?? 0);
   const following = world.survivors.filter((s) => s.status === 'FOLLOWING');
   const maxEscort = getMaxEscort(world.upgrades);
 
   const items: Array<{
     kind: SupplyKind;
-    useKey?: 'FOOD' | 'WATER' | 'MEDKIT' | 'RAD_AWAY' | 'FUEL_CHARGE';
+    useKey?: BackpackUseKind;
     name: string;
     count: number;
     effect: string | null;
@@ -97,12 +122,42 @@ export function BackpackModal({
       icon: <Radiation className="w-4 h-4 text-lime-400" />,
     },
     {
+      kind: 'ARMOR_PLATE',
+      useKey: 'ARMOR_PLATE',
+      name: 'Armor Plate',
+      count: pack.armorPlate ?? 0,
+      effect: '+45 Armor Shield',
+      usable: (pack.armorPlate ?? 0) > 0 && (p.armorShield ?? 0) < 100,
+      color: 'text-sky-300',
+      icon: <Shield className="w-4 h-4 text-sky-400" />,
+    },
+    {
+      kind: 'RAD_PILLS',
+      useKey: 'RAD_PILLS',
+      name: 'Iodine Rad-Pills',
+      count: pack.radPills ?? 0,
+      effect: '65s -65% Rad Gain',
+      usable: (pack.radPills ?? 0) > 0,
+      color: 'text-emerald-300',
+      icon: <Pill className="w-4 h-4 text-emerald-400" />,
+    },
+    {
+      kind: 'FILTER_MASK',
+      useKey: 'FILTER_MASK',
+      name: 'Filter Respirator',
+      count: pack.filterMask ?? 0,
+      effect: '45s Fallout Air Block',
+      usable: (pack.filterMask ?? 0) > 0,
+      color: 'text-cyan-300',
+      icon: <Wind className="w-4 h-4 text-cyan-400" />,
+    },
+    {
       kind: 'FUEL',
       useKey: 'FUEL_CHARGE',
       name: 'Fuel Cell',
       count: pack.fuel,
-      effect: 'Field Suit Charge (+40%)',
-      usable: pack.fuel > 0 && p.suitCharge < 100,
+      effect: 'Emergency Suit +40',
+      usable: pack.fuel > 0 && p.suitCharge < suitMax,
       color: 'text-yellow-300',
       icon: <Flame className="w-4 h-4 text-yellow-400" />,
     },
@@ -131,7 +186,7 @@ export function BackpackModal({
                 Field Backpack & Loadout
               </h2>
               <p className="text-xs font-mono-tabular text-[#9CA3AF] mt-0.5">
-                Pack {load}/{cap} · HP {Math.ceil(p.hp)}/{p.maxHp} · Hunger {Math.round(p.hunger)}% · Suit {Math.round(p.suitCharge)}%
+                Pack {load}/{cap} · HP {Math.ceil(p.hp)}/{p.maxHp} · Suit {Math.round(p.suitCharge)}/{suitMax} · Bank {bankCharge}/{bankMax}
               </p>
             </div>
           </div>
@@ -198,6 +253,36 @@ export function BackpackModal({
         <div className="flex-1 custom-scroll p-3 sm:p-4 space-y-4">
           {tab === 'SUPPLIES' && (
             <>
+              {/* Portable Power Bank Card */}
+              <div className="bg-[#14171A] border border-sky-400/35 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-sky-500/15 border border-sky-400/35 flex items-center justify-center text-sky-300 shrink-0">
+                    <PlugZap className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-[#F3EFE6]">
+                      Portable Power Bank ({bankCharge}/{bankMax})
+                    </p>
+                    <p className="text-xs text-[#9CA3AF]">
+                      Streams charge into your Suit gradually along the way. Recharge at Bunkers or Map Stations.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={bankCharge <= 0 || p.suitCharge >= suitMax}
+                  onClick={() => {
+                    onTogglePowerBank();
+                    onClose();
+                  }}
+                  className="min-h-[38px] px-3.5 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:bg-white/10 disabled:text-white/35 text-[#111315] text-xs font-bold transition whitespace-nowrap"
+                >
+                  {world.activeCharging?.target === 'POWER_BANK_TRANSFER'
+                    ? 'Unplug Bank'
+                    : 'Charge Suit'}
+                </button>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {items.map((item) => (
                   <div
@@ -276,6 +361,8 @@ export function BackpackModal({
                     <span>Mask Lv {world.upgrades.maskLevel}/3</span>
                     <span>Pack Lv {world.upgrades.packLevel}/3</span>
                     <span>Melee Lv {world.upgrades.crowbarLevel}/3</span>
+                    <span>Power Bank Lv {world.upgrades.powerBankLevel ?? 0}/3</span>
+                    <span>Suit Battery Lv {world.upgrades.suitCapLevel ?? 0}/3</span>
                   </div>
                 </div>
               </div>

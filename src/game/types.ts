@@ -7,6 +7,7 @@ export type GameScreen =
   | 'SHOP'
   | 'BUILD_BUNKER'
   | 'WARDROBE'
+  | 'STORY'
   | 'VICTORY'
   | 'GAME_OVER';
 
@@ -45,7 +46,10 @@ export type SupplyKind =
   | 'MEDKIT'
   | 'RAD_AWAY'
   | 'FUEL'
-  | 'SCRAP';
+  | 'SCRAP'
+  | 'ARMOR_PLATE'
+  | 'RAD_PILLS'
+  | 'FILTER_MASK';
 
 export interface Supplies {
   food: number;
@@ -54,6 +58,9 @@ export interface Supplies {
   radAway: number;
   fuel: number;
   scrap: number;
+  armorPlate?: number;
+  radPills?: number;
+  filterMask?: number;
 }
 
 export interface BunkerSite {
@@ -78,6 +85,64 @@ export interface ShopDef {
   keeperRole: string;
   townX: number;
   accentColor: string;
+}
+
+export interface ChargeStation {
+  id: string;
+  name: string;
+  district: string;
+  x: number;
+  y: number;
+  online: boolean;
+  repairScrapCost?: number;
+}
+
+export interface TransportVehicle {
+  id: string;
+  name: string;
+  kind: 'E_BUGGY' | 'ARMORED_ROVER' | 'RAIL_CART';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  w: number;
+  h: number;
+  facing: 1 | -1;
+  onGround: boolean;
+  battery: number;
+  maxBattery: number;
+  speedMult: number;
+  radShieldBonus: number;
+  color: string;
+}
+
+export interface MapStructure {
+  id: string;
+  kind: 'STORY_TERMINAL' | 'DECON_SHOWER' | 'WATER_PUMP' | 'VENDING_MACHINE' | 'RADIO_TOWER';
+  name: string;
+  x: number;
+  y: number;
+  usedToday?: boolean;
+  storyId?: string;
+}
+
+export interface StoryEntry {
+  id: string;
+  chapter: number;
+  title: string;
+  location: string;
+  body: string;
+  discovered: boolean;
+  rewardText?: string;
+}
+
+export interface ActiveChargingState {
+  target: 'STATION' | 'BUNKER_DOCK' | 'POWER_BANK_TRANSFER' | 'TRANSPORT' | 'DECON';
+  stationId?: string;
+  vehicleId?: string;
+  label: string;
+  progress: number; // 0 to 1
+  ratePerSec: number;
 }
 
 export interface Platform {
@@ -125,6 +190,7 @@ export interface LootContainer {
   rewardAmmo?: number;
   rewardWeapon?: WeaponId;
   rewardOutfit?: OutfitId;
+  rewardExtraSupply?: SupplyKind;
 }
 
 export interface SupplyNode {
@@ -236,7 +302,14 @@ export interface Player {
   hunger: number; // 0 to 100
   stamina: number; // 0 to 100
   radiation: number; // 0 to 100
-  suitCharge: number; // 0 to 100
+  suitCharge: number; // 0 to suitMaxCharge
+  suitMaxCharge?: number;
+  powerBankCharge?: number; // 0 to powerBankMax
+  powerBankMax?: number;
+  armorShield?: number; // 0 to 100 temporary ballistic/hazard shield
+  radPillsTimer?: number; // seconds remaining of iodine protection
+  filterMaskTimer?: number; // seconds remaining of respirator filter protection
+  ridingVehicleId?: string | null;
   ammo: number;
   equippedWeapon: WeaponId;
   ownedWeapons: WeaponId[];
@@ -257,6 +330,8 @@ export interface Upgrades {
   maskLevel: number;
   packLevel: number;
   crowbarLevel: number;
+  powerBankLevel?: number;
+  suitCapLevel?: number;
 }
 
 export interface Particle {
@@ -296,6 +371,11 @@ export type TownInteraction =
   | {kind: 'BUILD_BUNKER'; bunkerId: string; label: string}
   | {kind: 'ENTER_SHOP'; shopId: ShopId; label: string}
   | {kind: 'SEARCH_CONTAINER'; containerId: string; label: string}
+  | {kind: 'USE_CHARGE_STATION'; stationId: string; label: string}
+  | {kind: 'BOARD_VEHICLE'; vehicleId: string; label: string}
+  | {kind: 'EXIT_VEHICLE'; vehicleId: string; label: string}
+  | {kind: 'CHARGE_VEHICLE'; stationId: string; vehicleId: string; label: string}
+  | {kind: 'USE_STRUCTURE'; structureId: string; label: string}
   | {kind: 'EXIT_INTERIOR'; label: string}
   | {kind: 'ENTER_BUNKER_ROOM'; room: BunkerRoomId; label: string}
   | {kind: 'SLEEP_BUNK'; label: string}
@@ -339,6 +419,11 @@ export interface WorldState {
   returnTownY: number;
   bunkers: BunkerSite[];
   shops: ShopDef[];
+  chargeStations?: ChargeStation[];
+  vehicles?: TransportVehicle[];
+  structures?: MapStructure[];
+  storyLogs?: StoryEntry[];
+  activeCharging?: ActiveChargingState | null;
   interior: InteriorState;
   crisis: BunkerCrisis | null;
   caps: number;
@@ -380,6 +465,21 @@ export interface HudSnapshot {
   isExhausted: boolean;
   radiation: number;
   suitCharge: number;
+  suitMaxCharge: number;
+  powerBankCharge: number;
+  powerBankMax: number;
+  armorShield: number;
+  radPillsTimer: number;
+  filterMaskTimer: number;
+  activeCharging: ActiveChargingState | null;
+  ridingVehicle: {
+    id: string;
+    name: string;
+    battery: number;
+    maxBattery: number;
+  } | null;
+  discoveredStoryCount: number;
+  totalStoryCount: number;
   suitProtected: boolean;
   wearingSuit: boolean;
   equippedWeapon: WeaponId;

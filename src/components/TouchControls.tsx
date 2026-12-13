@@ -7,6 +7,7 @@ import {
   Crosshair,
   DoorOpen,
   Hammer,
+  PlugZap,
   Zap,
 } from 'lucide-react';
 import {WEAPONS} from '../game/items';
@@ -15,6 +16,7 @@ import {WeaponId} from '../game/types';
 interface TouchControlsProps {
   interactionLabel: string | null;
   canFieldMed: boolean;
+  canPowerBank: boolean;
   showAttack: boolean;
   equippedWeapon: WeaponId;
   ownedWeaponCount: number;
@@ -28,11 +30,13 @@ interface TouchControlsProps {
   onCycleWeapon: () => void;
   onInteract: () => void;
   onFieldMed: () => void;
+  onPowerBank: () => void;
 }
 
 export function TouchControls({
   interactionLabel,
   canFieldMed,
+  canPowerBank,
   showAttack,
   equippedWeapon,
   ownedWeaponCount,
@@ -46,6 +50,7 @@ export function TouchControls({
   onCycleWeapon,
   onInteract,
   onFieldMed,
+  onPowerBank,
 }: TouchControlsProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
   const movePointerId = useRef<number | null>(null);
@@ -140,6 +145,21 @@ export function TouchControls({
       {/* Right thumb zone: Action buttons */}
       <div className="pointer-events-auto flex items-end gap-2.5">
         <div className="flex flex-col items-center gap-2">
+          {canPowerBank && (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onPowerBank();
+              }}
+              aria-label="Stream Power Bank into Suit"
+              className="w-12 h-11 rounded-xl bg-sky-600/85 active:bg-sky-500 border border-sky-300/45 text-white flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
+            >
+              <PlugZap className="w-4 h-4" />
+              <span className="text-[9px] font-bold">Bank</span>
+            </button>
+          )}
+
           {canFieldMed && (
             <button
               type="button"

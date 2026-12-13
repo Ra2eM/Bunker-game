@@ -1,6 +1,7 @@
 import {BatteryCharging, Check, Lock, ShieldAlert, Shirt, X} from 'lucide-react';
 import {OUTFITS, RARITY_META} from '../game/items';
 import {OutfitId, WorldState} from '../game/types';
+import {getPowerBankMax, getSuitMaxCharge} from '../game/world';
 
 interface WardrobeModalProps {
   world: WorldState;
@@ -25,6 +26,10 @@ export function WardrobeModal({
 }: WardrobeModalProps) {
   const p = world.player;
   const generatorBroken = world.crisis?.kind === 'GENERATOR';
+  const suitMax = getSuitMaxCharge(world.upgrades);
+  const bankMax = getPowerBankMax(world.upgrades);
+  const bankCharge = p.powerBankCharge ?? 0;
+  const fullyCharged = p.suitCharge >= suitMax && bankCharge >= bankMax;
 
   return (
     <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 safe-hud-padding">
@@ -40,7 +45,7 @@ export function WardrobeModal({
                 Bunker Outfits & Rad-Suits
               </h2>
               <p className="text-xs font-mono-tabular text-[#9CA3AF] mt-0.5">
-                Suit Battery: {Math.round(p.suitCharge)}% · Radiation: {Math.round(p.radiation)}%
+                Suit Battery: {Math.round(p.suitCharge)}/{suitMax} · Power Bank: {Math.round(bankCharge)}/{bankMax} · Radiation: {Math.round(p.radiation)}%
               </p>
             </div>
           </div>
@@ -49,16 +54,19 @@ export function WardrobeModal({
             {world.scene === 'BUNKER_INTERIOR' && (
               <button
                 type="button"
-                disabled={generatorBroken || p.suitCharge >= 100}
-                onClick={onRechargeSuit}
+                disabled={generatorBroken || fullyCharged}
+                onClick={() => {
+                  onRechargeSuit();
+                  onClose();
+                }}
                 className="min-h-[38px] px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 disabled:opacity-40 border border-sky-400/40 text-sky-200 text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
               >
                 <BatteryCharging className="w-4 h-4" />
                 {generatorBroken
                   ? 'Generator Fault'
-                  : p.suitCharge >= 100
-                  ? 'Suit Charged'
-                  : 'Charge Suit 100%'}
+                  : fullyCharged
+                  ? 'Suit & Bank Full'
+                  : 'Charge Suit & Bank'}
               </button>
             )}
 

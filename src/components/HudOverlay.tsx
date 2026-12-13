@@ -4,6 +4,8 @@ import {
   ArrowRight,
   Backpack,
   BatteryCharging,
+  BookOpen,
+  Car,
   Coins,
   Crosshair,
   Heart,
@@ -11,6 +13,7 @@ import {
   Maximize2,
   Minimize2,
   Pause,
+  PlugZap,
   Radiation,
   Shield,
   Shirt,
@@ -30,8 +33,10 @@ interface HudOverlayProps {
   onToggleMute: () => void;
   onToggleFullscreen: () => void;
   onOpenBackpack: () => void;
+  onOpenStory: () => void;
   onCycleWeapon: () => void;
   onToggleSuit: () => void;
+  onTogglePowerBank: () => void;
   onTriggerInteraction: () => void;
   onPause: () => void;
 }
@@ -50,8 +55,10 @@ export function HudOverlay({
   onToggleMute,
   onToggleFullscreen,
   onOpenBackpack,
+  onOpenStory,
   onCycleWeapon,
   onToggleSuit,
+  onTogglePowerBank,
   onTriggerInteraction,
   onPause,
 }: HudOverlayProps) {
@@ -172,7 +179,7 @@ export function HudOverlay({
                 className={`flex items-center gap-1 font-semibold ${
                   suitWarning
                     ? 'text-red-300'
-                    : hud.suitCharge <= 20 && outfit.usesCharge
+                    : hud.suitCharge <= 25 && outfit.usesCharge
                     ? 'text-amber-300'
                     : 'text-sky-300'
                 }`}
@@ -182,9 +189,27 @@ export function HudOverlay({
                   ? 'NO SUIT'
                   : suitWarning
                   ? '0% DRAIN'
-                  : `${hud.suitCharge}%`}
+                  : `${hud.suitCharge}/${hud.suitMaxCharge}`}
               </span>
             </div>
+
+            <button
+              type="button"
+              onClick={onTogglePowerBank}
+              title="Stream Power Bank into Suit (R)"
+              className={`pointer-events-auto min-h-[28px] px-2.5 py-0.5 rounded-lg border text-[11px] font-bold font-mono-tabular flex items-center gap-1 active:scale-95 transition shadow ${
+                hud.activeCharging?.target === 'POWER_BANK_TRANSFER'
+                  ? 'bg-sky-500/30 border-sky-300 text-sky-100'
+                  : hud.powerBankCharge > 0
+                  ? 'bg-[#111315]/85 border-sky-400/35 text-sky-300 hover:bg-sky-500/20'
+                  : 'bg-[#111315]/75 border-white/10 text-[#9CA3AF]'
+              }`}
+            >
+              <PlugZap className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Bank {hud.powerBankCharge}/{hud.powerBankMax}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -209,6 +234,25 @@ export function HudOverlay({
               )}
               <span>{hud.wearingSuit ? 'Suit: ON' : 'Suit: OFF'}</span>
             </button>
+
+            {(hud.armorShield > 0 ||
+              hud.radPillsTimer > 0 ||
+              hud.filterMaskTimer > 0) && (
+              <div className="flex items-center gap-2 bg-[#111315]/82 border border-emerald-400/30 rounded-lg px-2 py-1 text-[11px] font-mono-tabular text-emerald-300">
+                {hud.armorShield > 0 && <span>Armor {hud.armorShield}</span>}
+                {hud.radPillsTimer > 0 && <span>Pills {hud.radPillsTimer}s</span>}
+                {hud.filterMaskTimer > 0 && <span>Mask {hud.filterMaskTimer}s</span>}
+              </div>
+            )}
+
+            {hud.ridingVehicle && (
+              <div className="flex items-center gap-1.5 bg-sky-950/85 border border-sky-400/45 rounded-lg px-2 py-1 text-[11px] font-mono-tabular text-sky-200">
+                <Car className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                <span>
+                  {hud.ridingVehicle.name} · {hud.ridingVehicle.battery}%
+                </span>
+              </div>
+            )}
 
             {hud.scene === 'TOWN' ? (
               <div className="hidden sm:flex items-center gap-1.5 bg-[#111315]/78 backdrop-blur-sm border border-white/10 rounded-lg px-2.5 py-1 text-[11px] font-mono-tabular text-[#D6CFC2]">
@@ -301,6 +345,22 @@ export function HudOverlay({
               <Coins className="w-3.5 h-3.5" />
               <span>{hud.caps}</span>
             </div>
+
+            <button
+              type="button"
+              onClick={onOpenStory}
+              aria-label="Open Story Archive"
+              title="Story Archive (L)"
+              className="pointer-events-auto min-h-[36px] px-2.5 py-1 rounded-xl bg-[#111315]/88 backdrop-blur-md hover:bg-[#1E2328] border border-white/15 text-[#F3EFE6] font-mono-tabular text-xs font-semibold flex items-center gap-1.5 active:scale-95 transition whitespace-nowrap shadow-lg"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span className="hidden sm:inline">
+                Logs {hud.discoveredStoryCount}/{hud.totalStoryCount}
+              </span>
+              <span className="sm:hidden">
+                {hud.discoveredStoryCount}/{hud.totalStoryCount}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -401,6 +461,24 @@ export function HudOverlay({
           </div>
         )}
       </div>
+
+      {/* Live Timed Charging Banner */}
+      {hud.activeCharging && (
+        <div className="self-center w-64 bg-[#111315]/94 border border-sky-400/50 rounded-xl px-3 py-1.5 shadow-lg">
+          <div className="flex items-center justify-between text-[11px] font-mono-tabular text-sky-200 mb-1">
+            <span className="font-semibold truncate">{hud.activeCharging.label}</span>
+            <span>{Math.round(hud.activeCharging.progress * 100)}%</span>
+          </div>
+          <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-sky-400 transition-all duration-100"
+              style={{
+                width: `${Math.max(0, Math.min(100, hud.activeCharging.progress * 100))}%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {hud.lastMessage && (
         <div className="self-center max-w-xl bg-[#181B1E]/92 border border-amber-500/35 rounded-xl px-3.5 py-1.5 text-xs text-[#F3EFE6] text-center shadow-lg">

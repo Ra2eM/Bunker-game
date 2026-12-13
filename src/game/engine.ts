@@ -8,6 +8,7 @@ import {
 import {OUTFITS, RARITY_META, WEAPONS} from './items';
 import {sound} from './sound';
 import {
+  ActiveChargingState,
   BunkerCrisis,
   HudSnapshot,
   InputState,
@@ -22,10 +23,11 @@ import {
   addSupply,
   createHazards,
   createSupplyNodes,
-  emptySupplies,
   getBackpackCap,
   getDistrictName,
   getMaxEscort,
+  getPowerBankMax,
+  getSuitMaxCharge,
   GROUND_Y,
   sumSupplies,
   TUNNEL_FLOOR_Y,
@@ -148,6 +150,233 @@ export function toggleRadiationSuit(world: WorldState) {
     sound.playPickup(true);
     setToast(world, `Put ${OUTFITS[suit].name} ON!`, 2.6);
   }
+}
+
+export function startTimedCharging(
+  world: WorldState,
+  session: ActiveChargingState
+) {
+  world.activeCharging = session;
+  sound.playPickup(false);
+}
+
+export function togglePowerBankTransfer(world: WorldState): boolean {
+  const p = world.player;
+  const suitMax = getSuitMaxCharge(world.upgrades);
+  const outfit = OUTFITS[p.equippedOutfit];
+
+  if (world.activeCharging?.target === 'POWER_BANK_TRANSFER') {
+    world.activeCharging = null;
+    setToast(world, 'Power Bank unplugged from suit.', 2.0);
+    return false;
+  }
+
+  if (!outfit.usesCharge) {
+    setToast(world, 'Put on a powered Radiation Suit in a Bunker first.', 2.8);
+    return false;
+  }
+  const bank = p.powerBankCharge ?? 0;
+  if (bank <= 0.5) {
+    setToast(
+      world,
+      'Power Bank empty! Charge it at a Bunker Dock or Charge Station.',
+      3.0
+    );
+    return false;
+  }
+  if (p.suitCharge >= suitMax - 0.5) {
+    setToast(world, 'Suit battery is already at full capacity.', 2.2);
+    return false;
+  }
+
+  world.activeCharging = {
+    target: 'POWER_BANK_TRANSFER',
+    label: 'Power Bank → Suit',
+    progress: p.suitCharge / suitMax,
+    ratePerSec: 20,
+  };
+  sound.playPickup(true);
+  setToast(world, 'Power Bank connected! Transferring charge into Suit...', 2.6);
+  return true;
+}
+
+export function stepActiveCharging(world: WorldState, dt: number) {
+  const ch = world.activeCharging;
+  if (!ch) return;
+
+  const p = world.player;
+  const suitMax = getSuitMaxCharge(world.upgrades);
+  const bankMax = getPowerBankMax(world.upgrades);
+  p.suitMaxCharge = suitMax;
+  p.powerBankMax = bankMax;
+
+  if (ch.target === 'POWER_BANK_TRANSFER') {
+    const bank = p.powerBankCharge ?? 0;
+    const needed = suitMax - p.suitCharge;
+    if (bank <= 0.1 || needed <= 0.1) {
+      world.activeCharging = null;
+      sound.playPickup(true);
+      setToast(
+        world,
+        needed <= 0.1
+          ? 'Suit fully charged from Power Bank!'
+          : 'Power Bank depleted! Recharge it at a station.',
+        2.8
+      );
+      return;
+    }
+    const transfer = Math.min(ch.ratePerSec * dt, bank, needed);
+    p.powerBankCharge = Math.max(0, bank - transfer);
+    p.suitCharge = Math.min(suitMax, p.suitCharge + transfer);
+    ch.progress = p.suitCharge / suitMax;
+    if (Math.random() < 0.25) {
+      spawnParticles(world, p.x + p.w / 2, p.y + 18, 1, '#38BDF8', 45, 40);
+    }
+    return;
+  }
+
+  if (ch.target === 'BUNKER_DOCK') {
+    if (world.scene !== 'BUNKER_INTERIOR' || world.crisis?.kind === 'GENERATOR') {
+      world.activeCharging = null;
+      return;
+    }
+    const room = world.interior.bunkerRoom ?? 'HALL';
+    const dockX = room === 'GENERATOR' ? 760 : 216;
+    if (
+      (room !== 'HALL' && room !== 'GENERATOR') ||
+      Math.abs(world.interior.playerX + 13 - dockX) > 95
+    ) {
+      world.activeCharging = null;
+      setToast(world, 'Stepped away from Suit Dock—charging paused.', 2.2);
+      return;
+    }
+    const bank = p.powerBankCharge ?? 0;
+    const suitDone = p.suitCharge >= suitMax - 0.1;
+    const bankDone = bank >= bankMax - 0.1;
+    if (suitDone && bankDone) {
+      p.suitCharge = suitMax;
+      p.powerBankCharge = bankMax;
+      world.activeCharging = null;
+      sound.playPickup(true);
+      setToast(
+        world,
+        `Suit (${Math.round(suitMax)}) & Power Bank (${Math.round(bankMax)}) fully charged!`,
+        3.0
+      );
+      return;
+    }
+    p.suitCharge = Math.min(suitMax, p.suitCharge + ch.ratePerSec * dt);
+    p.powerBankCharge = Math.min(bankMax, bank + ch.ratePerSec * 0.8 * dt);
+    const totalCur = p.suitCharge + (p.powerBankCharge ?? 0);
+    const totalMax = suitMax + bankMax;
+    ch.progress = totalMax > 0 ? totalCur / totalMax : 1;
+    return;
+  }
+
+  if (ch.target === 'STATION' || ch.target === 'TRANSPORT') {
+    const station = (world.chargeStations ?? []).find(
+      (s) => s.id === ch.stationId
+    );
+    if (
+      world.scene !== 'TOWN' ||
+      !station ||
+      !station.online ||
+      Math.abs(p.x + p.w / 2 - station.x) > 105
+    ) {
+      world.activeCharging = null;
+      setToast(world, 'Moved away from Charge Station—charging stopped.', 2.2);
+      return;
+    }
+
+    const veh =
+      (ch.vehicleId
+        ? (world.vehicles ?? []).find((v) => v.id === ch.vehicleId)
+        : (world.vehicles ?? []).find(
+            (v) => Math.abs(v.x + v.w / 2 - station.x) < 115
+          )) ?? null;
+
+    const bank = p.powerBankCharge ?? 0;
+    const suitDone = p.suitCharge >= suitMax - 0.1;
+    const bankDone = bank >= bankMax - 0.1;
+    const vehDone = !veh || veh.battery >= veh.maxBattery - 0.1;
+
+    if (suitDone && bankDone && vehDone) {
+      p.suitCharge = suitMax;
+      p.powerBankCharge = bankMax;
+      if (veh) veh.battery = veh.maxBattery;
+      world.activeCharging = null;
+      sound.playPickup(true);
+      setToast(
+        world,
+        veh
+          ? `${veh.name}, Suit & Power Bank fully charged!`
+          : 'Suit & Power Bank fully charged at station!',
+        3.0
+      );
+      return;
+    }
+
+    p.suitCharge = Math.min(suitMax, p.suitCharge + ch.ratePerSec * dt);
+    p.powerBankCharge = Math.min(bankMax, bank + ch.ratePerSec * 0.78 * dt);
+    if (veh) {
+      veh.battery = Math.min(veh.maxBattery, veh.battery + ch.ratePerSec * 0.9 * dt);
+    }
+
+    const curSum = p.suitCharge + (p.powerBankCharge ?? 0) + (veh?.battery ?? 0);
+    const maxSum = suitMax + bankMax + (veh?.maxBattery ?? 0);
+    ch.progress = maxSum > 0 ? curSum / maxSum : 1;
+
+    if (Math.random() < 0.35) {
+      spawnParticles(world, station.x, station.y - 45, 1, '#38BDF8', 65, 90);
+    }
+    return;
+  }
+
+  if (ch.target === 'DECON') {
+    const st = (world.structures ?? []).find((s) => s.id === ch.stationId);
+    if (
+      world.scene !== 'TOWN' ||
+      !st ||
+      Math.abs(p.x + p.w / 2 - st.x) > 85
+    ) {
+      world.activeCharging = null;
+      return;
+    }
+    ch.progress = Math.min(1, ch.progress + dt / 2.4);
+    p.radiation = Math.max(0, p.radiation - 18 * dt);
+    p.hp = Math.min(p.maxHp, p.hp + 5 * dt);
+    if (Math.random() < 0.45) {
+      spawnParticles(world, st.x + (Math.random() - 0.5) * 24, st.y - 54, 1, '#5EEAD4', 35, 180);
+    }
+    if (ch.progress >= 1) {
+      st.usedToday = true;
+      world.activeCharging = null;
+      sound.playPickup(true);
+      addFloatingText(world, p.x + p.w / 2, p.y - 14, 'DECON COMPLETE', '#5EEAD4');
+      setToast(world, 'Decontamination shower complete! Radiation scrubbed.', 2.8);
+    }
+  }
+}
+
+function applyPlayerDamage(
+  world: WorldState,
+  rawDmg: number,
+  ignoreOutfit = false
+): number {
+  const p = world.player;
+  const outfit = OUTFITS[p.equippedOutfit];
+  const afterOutfit = ignoreOutfit
+    ? rawDmg
+    : Math.max(1, Math.round(rawDmg * (1 - outfit.damageReduction)));
+  const shield = p.armorShield ?? 0;
+  let finalDmg = afterOutfit;
+  if (shield > 0) {
+    const absorbed = Math.min(shield, Math.max(1, Math.round(afterOutfit * 0.65)));
+    p.armorShield = Math.max(0, shield - absorbed);
+    finalDmg = Math.max(1, afterOutfit - absorbed);
+  }
+  p.hp = Math.max(0, p.hp - finalDmg);
+  return finalDmg;
 }
 
 export function updatePlayerStamina(
@@ -345,13 +574,28 @@ export function startNextDay(world: WorldState): {
 
   // Player rests at active bunker
   const outfit = OUTFITS[world.player.equippedOutfit];
+  const suitMax = getSuitMaxCharge(world.upgrades);
+  const bankMax = getPowerBankMax(world.upgrades);
   world.player.maxHp = 100 + outfit.maxHpBonus;
+  world.player.suitMaxCharge = suitMax;
+  world.player.powerBankMax = bankMax;
   world.player.hp = world.player.maxHp;
   world.player.hunger = Math.min(100, world.player.hunger + 25);
   world.player.stamina = 100;
   world.player.radiation = Math.max(0, world.player.radiation - 45);
+  world.activeCharging = null;
   if (hasPower) {
-    world.player.suitCharge = 100;
+    world.player.suitCharge = suitMax;
+    world.player.powerBankCharge = bankMax;
+  }
+  for (const st of world.structures ?? []) {
+    if (
+      st.kind === 'WATER_PUMP' ||
+      st.kind === 'VENDING_MACHINE' ||
+      st.kind === 'DECON_SHOWER'
+    ) {
+      st.usedToday = false;
+    }
   }
 
   // Trigger potential critical bunker repair event!
@@ -394,6 +638,7 @@ export function startNextDay(world: WorldState): {
   const dropZones = [1250, 2180, 3480, 4460, 5880, 6720];
   const dropX = dropZones[(world.day + Math.floor(Math.random() * dropZones.length)) % dropZones.length];
   const airdropLootPool: SupplyKind[] = ['MEDKIT', 'RAD_AWAY', 'FOOD', 'FUEL', 'SCRAP'];
+  const extraProtectionPool: SupplyKind[] = ['ARMOR_PLATE', 'RAD_PILLS', 'FILTER_MASK'];
   const dropSupply = airdropLootPool[world.day % airdropLootPool.length];
   world.containers.push({
     id: `airdrop_d${world.day}_${Math.floor(Math.random() * 999)}`,
@@ -406,6 +651,7 @@ export function startNextDay(world: WorldState): {
     rewardAmount: 3,
     rewardCaps: 15 + world.day * 3,
     rewardAmmo: 5,
+    rewardExtraSupply: extraProtectionPool[world.day % extraProtectionPool.length],
   });
 
   if (world.crisis) {
@@ -513,6 +759,7 @@ export function stepWorld(
     onUseMedbay: () => void;
     onRechargeSuit: () => void;
     onSleepBunk: () => void;
+    onOpenStoryLog: (storyId?: string) => void;
     onGameOver: (reason: string) => void;
     onVictory: () => void;
   }
@@ -547,6 +794,8 @@ export function stepWorld(
   const nowMs = performance.now();
   const outfit = OUTFITS[p.equippedOutfit];
   p.maxHp = 100 + outfit.maxHpBonus;
+  p.suitMaxCharge = getSuitMaxCharge(world.upgrades);
+  p.powerBankMax = getPowerBankMax(world.upgrades);
 
   // Ambient ash particles
   if (Math.random() < (world.stormActive ? 0.65 : 0.28)) {
@@ -610,96 +859,162 @@ export function stepWorld(
     }
   }
 
-  // Player timers
+  // Player & Protection Item Timers
   if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - clampedDt);
   if (p.attackTimer > 0) p.attackTimer = Math.max(0, p.attackTimer - clampedDt);
   if (p.attackCooldown > 0)
     p.attackCooldown = Math.max(0, p.attackCooldown - clampedDt);
+  if ((p.radPillsTimer ?? 0) > 0) {
+    p.radPillsTimer = Math.max(0, (p.radPillsTimer ?? 0) - clampedDt);
+  }
+  if ((p.filterMaskTimer ?? 0) > 0) {
+    p.filterMaskTimer = Math.max(0, (p.filterMaskTimer ?? 0) - clampedDt);
+  }
 
-  // Stamina, Sprint, Low-Stamina Slowdown & Hunger!
+  // Timed charging engine (Power Bank, Stations, Transports, Decon)
+  stepActiveCharging(world, clampedDt);
+
   const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-  const {isSprinting, speedMultiplier} = updatePlayerStamina(
-    world,
-    moveDir,
-    input.sprint,
-    clampedDt,
-    1
-  );
+  const activeVehicle = p.ridingVehicleId
+    ? (world.vehicles ?? []).find((v) => v.id === p.ridingVehicleId) ?? null
+    : null;
 
-  // Hunger slowly drains outdoors
-  p.hunger = Math.max(
-    0,
-    p.hunger - (isSprinting ? 0.65 : 0.36) * clampedDt
-  );
-  if (p.hunger <= 0) {
-    p.hp = Math.max(0, p.hp - 2.0 * clampedDt);
-  }
+  let isSprinting = false;
+  if (activeVehicle) {
+    // Riding Electric Transport!
+    p.isSprinting = false;
+    p.exhausted = false;
+    p.stamina = Math.min(100, p.stamina + 14 * clampedDt);
+    p.hunger = Math.max(0, p.hunger - 0.22 * clampedDt);
 
-  const baseMoveSpeed = Math.max(
-    130,
-    BASE_SPEED + outfit.speedBonus + world.upgrades.bootsLevel * 14
-  );
-  const maxSpeed = baseMoveSpeed * speedMultiplier;
+    const hasBattery = activeVehicle.battery > 0;
+    const driveMax = hasBattery
+      ? BASE_SPEED * activeVehicle.speedMult + world.upgrades.bootsLevel * 10
+      : 65;
 
-  if (moveDir !== 0) {
-    p.facing = moveDir > 0 ? 1 : -1;
-    p.vx += moveDir * 2200 * clampedDt;
-    if (Math.abs(p.vx) > maxSpeed) p.vx = Math.sign(p.vx) * maxSpeed;
-    p.animTime += clampedDt * (Math.abs(p.vx) / 135);
-  } else {
-    const decel = 2400 * clampedDt;
-    if (Math.abs(p.vx) <= decel) p.vx = 0;
-    else p.vx -= Math.sign(p.vx) * decel;
-  }
-
-  // Jump buffering & coyote time
-  if (input.jumpJustPressed) {
-    p.jumpBufferTimer = 0.13;
-  } else if (p.jumpBufferTimer > 0) {
-    p.jumpBufferTimer = Math.max(0, p.jumpBufferTimer - clampedDt);
-  }
-
-  if (p.onGround) {
-    p.coyoteTimer = 0.11;
-    p.jumpsLeft = world.upgrades.bootsLevel >= 1 ? 2 : 1;
-  } else if (p.coyoteTimer > 0) {
-    p.coyoteTimer = Math.max(0, p.coyoteTimer - clampedDt);
-  }
-
-  const jumpPower = BASE_JUMP + world.upgrades.bootsLevel * 28;
-  if (p.jumpBufferTimer > 0) {
-    if (p.coyoteTimer > 0) {
-      p.vy = -jumpPower;
-      p.onGround = false;
-      p.coyoteTimer = 0;
-      p.jumpBufferTimer = 0;
-      p.jumpsLeft = Math.max(0, p.jumpsLeft - 1);
-      sound.playJump(false);
-      spawnParticles(world, p.x + p.w / 2, p.y + p.h, 5, '#9CA3AF', 60, 220);
-    } else if (p.jumpsLeft > 0 && world.upgrades.bootsLevel >= 1) {
-      p.vy = -jumpPower * 0.92;
-      p.jumpsLeft -= 1;
-      p.jumpBufferTimer = 0;
-      sound.playJump(true);
-      spawnParticles(world, p.x + p.w / 2, p.y + p.h, 7, '#E59838', 85, 120);
+    if (moveDir !== 0) {
+      activeVehicle.facing = moveDir > 0 ? 1 : -1;
+      activeVehicle.vx += moveDir * 1900 * clampedDt;
+      if (Math.abs(activeVehicle.vx) > driveMax) {
+        activeVehicle.vx = Math.sign(activeVehicle.vx) * driveMax;
+      }
+      if (hasBattery) {
+        activeVehicle.battery = Math.max(0, activeVehicle.battery - 1.55 * clampedDt);
+        if (activeVehicle.battery === 0) {
+          setToast(
+            world,
+            `${activeVehicle.name} battery depleted! Exit [E] or charge at a Charge Station.`,
+            4.2
+          );
+        }
+      }
+    } else {
+      const decel = 1800 * clampedDt;
+      if (Math.abs(activeVehicle.vx) <= decel) activeVehicle.vx = 0;
+      else activeVehicle.vx -= Math.sign(activeVehicle.vx) * decel;
     }
-  }
 
-  if (!input.jump && p.vy < -210) {
-    p.vy *= 0.9;
-  }
+    if (input.jumpJustPressed && activeVehicle.onGround && hasBattery) {
+      activeVehicle.vy = -450;
+      activeVehicle.onGround = false;
+      sound.playJump(false);
+    }
 
-  const wasOnGround = p.onGround;
-  p.vy = Math.min(MAX_FALL, p.vy + GRAVITY * clampedDt);
-  resolveEntityPlatforms(p, world.platforms, clampedDt, true);
+    activeVehicle.vy = Math.min(MAX_FALL, activeVehicle.vy + GRAVITY * clampedDt);
+    resolveEntityPlatforms(activeVehicle, world.platforms, clampedDt, false);
 
-  if (!wasOnGround && p.onGround) {
-    sound.playLand();
+    p.x = activeVehicle.x + activeVehicle.w / 2 - p.w / 2;
+    p.y = activeVehicle.y + activeVehicle.h - p.h - 4;
+    p.vx = activeVehicle.vx;
+    p.vy = activeVehicle.vy;
+    p.facing = activeVehicle.facing;
+    p.onGround = activeVehicle.onGround;
+  } else {
+    // On-foot Stamina, Sprint, Low-Stamina Slowdown & Hunger!
+    const stamRes = updatePlayerStamina(
+      world,
+      moveDir,
+      input.sprint,
+      clampedDt,
+      1
+    );
+    isSprinting = stamRes.isSprinting;
+
+    p.hunger = Math.max(
+      0,
+      p.hunger - (isSprinting ? 0.65 : 0.36) * clampedDt
+    );
+    if (p.hunger <= 0) {
+      p.hp = Math.max(0, p.hp - 2.0 * clampedDt);
+    }
+
+    const baseMoveSpeed = Math.max(
+      130,
+      BASE_SPEED + outfit.speedBonus + world.upgrades.bootsLevel * 14
+    );
+    const maxSpeed = baseMoveSpeed * stamRes.speedMultiplier;
+
+    if (moveDir !== 0) {
+      p.facing = moveDir > 0 ? 1 : -1;
+      p.vx += moveDir * 2200 * clampedDt;
+      if (Math.abs(p.vx) > maxSpeed) p.vx = Math.sign(p.vx) * maxSpeed;
+      p.animTime += clampedDt * (Math.abs(p.vx) / 135);
+    } else {
+      const decel = 2400 * clampedDt;
+      if (Math.abs(p.vx) <= decel) p.vx = 0;
+      else p.vx -= Math.sign(p.vx) * decel;
+    }
+
+    // Jump buffering & coyote time
+    if (input.jumpJustPressed) {
+      p.jumpBufferTimer = 0.13;
+    } else if (p.jumpBufferTimer > 0) {
+      p.jumpBufferTimer = Math.max(0, p.jumpBufferTimer - clampedDt);
+    }
+
+    if (p.onGround) {
+      p.coyoteTimer = 0.11;
+      p.jumpsLeft = world.upgrades.bootsLevel >= 1 ? 2 : 1;
+    } else if (p.coyoteTimer > 0) {
+      p.coyoteTimer = Math.max(0, p.coyoteTimer - clampedDt);
+    }
+
+    const jumpPower = BASE_JUMP + world.upgrades.bootsLevel * 28;
+    if (p.jumpBufferTimer > 0) {
+      if (p.coyoteTimer > 0) {
+        p.vy = -jumpPower;
+        p.onGround = false;
+        p.coyoteTimer = 0;
+        p.jumpBufferTimer = 0;
+        p.jumpsLeft = Math.max(0, p.jumpsLeft - 1);
+        sound.playJump(false);
+        spawnParticles(world, p.x + p.w / 2, p.y + p.h, 5, '#9CA3AF', 60, 220);
+      } else if (p.jumpsLeft > 0 && world.upgrades.bootsLevel >= 1) {
+        p.vy = -jumpPower * 0.92;
+        p.jumpsLeft -= 1;
+        p.jumpBufferTimer = 0;
+        sound.playJump(true);
+        spawnParticles(world, p.x + p.w / 2, p.y + p.h, 7, '#E59838', 85, 120);
+      }
+    }
+
+    if (!input.jump && p.vy < -210) {
+      p.vy *= 0.9;
+    }
+
+    const wasOnGround = p.onGround;
+    p.vy = Math.min(MAX_FALL, p.vy + GRAVITY * clampedDt);
+    resolveEntityPlatforms(p, world.platforms, clampedDt, true);
+
+    if (!wasOnGround && p.onGround) {
+      sound.playLand();
+    }
   }
 
   // Pit fall recovery below tunnels
   if (p.y > TUNNEL_FLOOR_Y + 130) {
-    p.hp = Math.max(0, p.hp - 22);
+    p.ridingVehicleId = null;
+    const lost = applyPlayerDamage(world, 22, true);
     p.invulnTimer = 1.1;
     world.shakeTimer = 0.25;
     sound.playHurt();
@@ -707,7 +1022,7 @@ export function stepWorld(
     p.y = GROUND_Y - 100;
     p.vx = 0;
     p.vy = 0;
-    setToast(world, 'Fell into a deep collapse! Climbed out (-22 HP).', 3);
+    setToast(world, `Fell into a deep collapse! Climbed out (-${lost} HP).`, 3);
     if (p.hp <= 0) {
       callbacks.onGameOver('Fell into a collapsed cavern.');
       return;
@@ -720,37 +1035,53 @@ export function stepWorld(
   );
   p.nearBunker = Boolean(nearBuiltBunker);
 
-  // --- Radiation Costume & Charge System! ---
+  // --- Radiation Costume, Power Bank & Protection Items System ---
   const maskResist = 1 - Math.min(0.65, world.upgrades.maskLevel * 0.2);
+  const radPillsMult = (p.radPillsTimer ?? 0) > 0 ? 0.35 : 1.0;
+  const filterMaskMult = (p.filterMaskTimer ?? 0) > 0 ? 0.12 : 1.0;
+  const vehRadShield = activeVehicle ? activeVehicle.radShieldBonus : 0;
   let suitProtecting = false;
 
   if (!p.nearBunker) {
     if (outfit.usesCharge && p.suitCharge > 0) {
       const stormMult = world.stormActive ? 1.55 : 1.0;
+      const vehSave = 1 - vehRadShield * 0.5;
       p.suitCharge = Math.max(
         0,
-        p.suitCharge - outfit.chargeDrainPerSec * stormMult * clampedDt
+        p.suitCharge - outfit.chargeDrainPerSec * stormMult * vehSave * clampedDt
       );
       suitProtecting = true;
-      // Partial filter leakage if outfit < 1.0 radShield
       const leak = 1 - outfit.radShield;
       if (leak > 0) {
         p.radiation = Math.min(
           100,
-          p.radiation + 5.5 * leak * maskResist * clampedDt
+          p.radiation +
+            5.5 * leak * maskResist * radPillsMult * filterMaskMult * (1 - vehRadShield) * clampedDt
         );
       }
       if (p.suitCharge === 0) {
         setToast(
           world,
-          'SUIT BATTERY DEPLETED! Return to a Bunker Suit Dock before radiation kills you!',
+          (p.powerBankCharge ?? 0) > 0
+            ? 'SUIT BATTERY EMPTY! Press R or tap Power Bank to recharge on the move!'
+            : 'SUIT BATTERY DEPLETED! Reach a Charge Station or Bunker Dock!',
           5.5
         );
       }
+    } else if ((p.filterMaskTimer ?? 0) > 0 || vehRadShield >= 0.5) {
+      // Respirator Filter Mask or Armored Rover cabin protects against airborne fallout!
+      suitProtecting = true;
+      p.radiation = Math.min(
+        100,
+        p.radiation + 2.4 * maskResist * radPillsMult * filterMaskMult * clampedDt
+      );
     } else {
       // Unprotected outside (no radiation costume OR suit charge empty!) -> slowly die!
-      p.radiation = Math.min(100, p.radiation + 8.5 * maskResist * clampedDt);
-      p.hp = Math.max(0, p.hp - 3.6 * clampedDt);
+      p.radiation = Math.min(
+        100,
+        p.radiation + 8.5 * maskResist * radPillsMult * (1 - vehRadShield) * clampedDt
+      );
+      p.hp = Math.max(0, p.hp - 3.6 * (1 - vehRadShield) * clampedDt);
     }
   }
 
@@ -906,9 +1237,11 @@ export function stepWorld(
           p.h - 4
         )
       ) {
-        const dmg = Math.round(14 * (1 - outfit.damageReduction));
-        p.hp = Math.max(0, p.hp - dmg);
-        p.radiation = Math.min(100, p.radiation + (suitProtecting ? 4 : 12));
+        const dmg = applyPlayerDamage(world, 14);
+        p.radiation = Math.min(
+          100,
+          p.radiation + (suitProtecting ? 4 : 12) * radPillsMult
+        );
         p.invulnTimer = 0.7;
         sound.playHurt();
         addFloatingText(world, p.x + p.w / 2, p.y - 10, `-${dmg} HP`, '#84CC16');
@@ -929,16 +1262,19 @@ export function stepWorld(
       }
       if (aabb(p.x + 4, p.y + 6, p.w - 8, p.h - 6, h.x, h.y, h.w, h.h)) {
         const poolRad = suitProtecting ? 5 : 22;
-        p.radiation = Math.min(100, p.radiation + poolRad * maskResist * clampedDt);
+        p.radiation = Math.min(
+          100,
+          p.radiation + poolRad * maskResist * radPillsMult * clampedDt
+        );
         if (suitProtecting) {
           p.suitCharge = Math.max(0, p.suitCharge - 4 * clampedDt);
         }
-        if (p.invulnTimer <= 0) {
-          p.hp = Math.max(0, p.hp - (suitProtecting ? 6 : 14));
+        if (p.invulnTimer <= 0 && !activeVehicle) {
+          const dmg = applyPlayerDamage(world, suitProtecting ? 6 : 14);
           p.invulnTimer = 0.75;
           p.vy = -260;
           sound.playHurt();
-          addFloatingText(world, p.x + p.w / 2, p.y - 8, 'RAD POOL!', '#84CC16');
+          addFloatingText(world, p.x + p.w / 2, p.y - 8, `RAD POOL (-${dmg})`, '#84CC16');
         }
       }
     } else if (h.kind === 'STEAM_VENT') {
@@ -962,12 +1298,12 @@ export function stepWorld(
           p.invulnTimer <= 0 &&
           aabb(p.x + 4, p.y + 4, p.w - 8, p.h - 4, h.x + 4, h.y, h.w - 8, h.h)
         ) {
-          p.hp = Math.max(0, p.hp - 15);
+          const dmg = applyPlayerDamage(world, 15);
           p.invulnTimer = 0.85;
           p.vy = -340;
           world.shakeTimer = 0.18;
           sound.playHurt();
-          addFloatingText(world, p.x + p.w / 2, p.y - 8, '-15 HP', '#F87171');
+          addFloatingText(world, p.x + p.w / 2, p.y - 8, `-${dmg} HP`, '#F87171');
         }
       }
     } else {
@@ -1073,29 +1409,44 @@ export function stepWorld(
         }
       }
 
-      // Enemy touching player
+      // Enemy touching player (or rammed by fast electric transport!)
       if (
         (!h.stunTimer || h.stunTimer <= 0) &&
-        p.invulnTimer <= 0 &&
         aabb(p.x + 3, p.y + 4, p.w - 6, p.h - 4, h.x + 2, h.y + 2, h.w - 4, h.h - 2)
       ) {
-        const baseDmg =
-          h.kind === 'RAIDER_BRUTE'
-            ? 24
-            : h.kind === 'ASH_STALKER'
-            ? 19
-            : 14;
-        const dmg = Math.max(4, Math.round(baseDmg * (1 - outfit.damageReduction)));
-        p.hp = Math.max(0, p.hp - dmg);
-        p.invulnTimer = 0.95;
-        p.vy = -290;
-        p.vx = Math.sign(p.x - h.x || 1) * 240;
-        world.shakeTimer = 0.22;
-        sound.playHurt();
-        if (h.kind === 'ASH_STALKER' && !suitProtecting) {
-          p.radiation = Math.min(100, p.radiation + 12 * maskResist);
+        if (activeVehicle && Math.abs(activeVehicle.vx) > 220) {
+          h.hp = (h.hp ?? 1) - 3;
+          h.stunTimer = 0.5;
+          h.x += activeVehicle.facing * 26;
+          sound.playHitEnemy();
+          world.shakeTimer = 0.1;
+          addFloatingText(
+            world,
+            h.x + h.w / 2,
+            h.y - 12,
+            (h.hp ?? 0) <= 0 ? 'RAM KO!' : 'RAM -3!',
+            '#38BDF8'
+          );
+        } else if (p.invulnTimer <= 0) {
+          const baseDmg =
+            h.kind === 'RAIDER_BRUTE'
+              ? 24
+              : h.kind === 'ASH_STALKER'
+              ? 19
+              : 14;
+          const dmg = applyPlayerDamage(world, baseDmg);
+          p.invulnTimer = 0.95;
+          if (!activeVehicle) {
+            p.vy = -290;
+            p.vx = Math.sign(p.x - h.x || 1) * 240;
+          }
+          world.shakeTimer = 0.22;
+          sound.playHurt();
+          if (h.kind === 'ASH_STALKER' && !suitProtecting) {
+            p.radiation = Math.min(100, p.radiation + 12 * maskResist * radPillsMult);
+          }
+          addFloatingText(world, p.x + p.w / 2, p.y - 10, `-${dmg} HP`, '#EF4444');
         }
-        addFloatingText(world, p.x + p.w / 2, p.y - 10, `-${dmg} HP`, '#EF4444');
       }
     }
   }
@@ -1241,35 +1592,93 @@ export function stepWorld(
       setToast(world, `${names} safely entered ${nearBuiltBunker.name}!`, 4);
     }
 
-    const packTotal = sumSupplies(world.backpack);
-    if (packTotal > 0) {
+    const packDepositCount =
+      world.backpack.food +
+      world.backpack.water +
+      world.backpack.medkit +
+      world.backpack.radAway +
+      world.backpack.fuel +
+      world.backpack.scrap;
+    if (packDepositCount > 0) {
       world.bunkerSupplies.food += world.backpack.food;
       world.bunkerSupplies.water += world.backpack.water;
       world.bunkerSupplies.medkit += world.backpack.medkit;
       world.bunkerSupplies.radAway += world.backpack.radAway;
       world.bunkerSupplies.fuel += world.backpack.fuel;
       world.bunkerSupplies.scrap += world.backpack.scrap;
-      world.backpack = emptySupplies();
+      world.backpack = {
+        ...world.backpack,
+        food: 0,
+        water: 0,
+        medkit: 0,
+        radAway: 0,
+        fuel: 0,
+        scrap: 0,
+      };
       sound.playPickup(false);
       addFloatingText(
         world,
         nearBuiltBunker.x + 30,
         GROUND_Y - 62,
-        `Deposited ${packTotal} supplies`,
+        `Deposited ${packDepositCount} supplies`,
         '#E59838'
       );
     }
 
     const totalSaved = world.survivors.filter((s) => s.status === 'IN_BUNKER').length;
     if (totalSaved === world.survivors.length) {
+      const ch8 = (world.storyLogs ?? []).find((l) => l.id === 'log_8');
+      if (ch8) ch8.discovered = true;
       callbacks.onVictory();
       return;
     }
   }
 
-  // Interactive detections in Town: Built Bunker, Build Site, Shop, Searchable Loot Container!
+  // Interactive detections in Town: Vehicle, Charge Station, Built Bunker, Containers, Structures, Build Site, Shop!
+  const pCenter = p.x + p.w / 2;
+  const nearStation = (world.chargeStations ?? []).find(
+    (st) => Math.abs(pCenter - st.x) < 76 && Math.abs(p.y + p.h - st.y) < 55
+  );
+  const nearVehicle = !activeVehicle
+    ? (world.vehicles ?? []).find(
+        (v) =>
+          Math.abs(pCenter - (v.x + v.w / 2)) < 64 &&
+          Math.abs(p.y + p.h - (v.y + v.h)) < 50
+      )
+    : null;
+  const nearStructure = (world.structures ?? []).find(
+    (st) => Math.abs(pCenter - st.x) < 62 && Math.abs(p.y + p.h - st.y) < 55
+  );
+
   let interaction: TownInteraction | null = null;
-  if (nearBuiltBunker) {
+  if (activeVehicle) {
+    if (nearStation) {
+      interaction = nearStation.online
+        ? {
+            kind: 'CHARGE_VEHICLE',
+            stationId: nearStation.id,
+            vehicleId: activeVehicle.id,
+            label: `Charge ${activeVehicle.name} & Suit`,
+          }
+        : {
+            kind: 'USE_CHARGE_STATION',
+            stationId: nearStation.id,
+            label: `Repair ${nearStation.name} (${nearStation.repairScrapCost ?? 2} Scrap)`,
+          };
+    } else if (nearBuiltBunker) {
+      interaction = {
+        kind: 'ENTER_BUNKER',
+        bunkerId: nearBuiltBunker.id,
+        label: `Enter ${nearBuiltBunker.name}`,
+      };
+    } else {
+      interaction = {
+        kind: 'EXIT_VEHICLE',
+        vehicleId: activeVehicle.id,
+        label: `Exit ${activeVehicle.name}`,
+      };
+    }
+  } else if (nearBuiltBunker) {
     interaction = {
       kind: 'ENTER_BUNKER',
       bunkerId: nearBuiltBunker.id,
@@ -1279,7 +1688,7 @@ export function stepWorld(
     const nearContainer = world.containers.find(
       (c) =>
         !c.searched &&
-        Math.abs(p.x + p.w / 2 - c.x) < 42 &&
+        Math.abs(pCenter - c.x) < 42 &&
         Math.abs(p.y + p.h - c.y) < 45
     );
     if (nearContainer) {
@@ -1287,6 +1696,46 @@ export function stepWorld(
         kind: 'SEARCH_CONTAINER',
         containerId: nearContainer.id,
         label: `Search ${RARITY_META[nearContainer.rarity].label}`,
+      };
+    } else if (nearStation) {
+      interaction = nearStation.online
+        ? {
+            kind: 'USE_CHARGE_STATION',
+            stationId: nearStation.id,
+            label: `Charge Suit & Bank`,
+          }
+        : {
+            kind: 'USE_CHARGE_STATION',
+            stationId: nearStation.id,
+            label: `Repair ${nearStation.name} (${nearStation.repairScrapCost ?? 2} Scrap)`,
+          };
+    } else if (nearStructure) {
+      const label =
+        nearStructure.kind === 'STORY_TERMINAL'
+          ? `Read ${nearStructure.name}`
+          : nearStructure.kind === 'RADIO_TOWER'
+          ? `Scan ${nearStructure.name}`
+          : nearStructure.kind === 'DECON_SHOWER'
+          ? nearStructure.usedToday
+            ? 'Decon Empty Today'
+            : 'Use Decon Shower'
+          : nearStructure.kind === 'WATER_PUMP'
+          ? nearStructure.usedToday
+            ? 'Pump Dry Today'
+            : 'Pump Clean Water'
+          : nearStructure.usedToday
+          ? 'Dispenser Empty Today'
+          : 'Buy Ration (4c)';
+      interaction = {
+        kind: 'USE_STRUCTURE',
+        structureId: nearStructure.id,
+        label,
+      };
+    } else if (nearVehicle) {
+      interaction = {
+        kind: 'BOARD_VEHICLE',
+        vehicleId: nearVehicle.id,
+        label: `Drive ${nearVehicle.name}`,
       };
     } else {
       const nearBuildSite = world.bunkers.find(
@@ -1324,6 +1773,8 @@ export function stepWorld(
 
   if (input.interactJustPressed && interaction) {
     if (interaction.kind === 'ENTER_BUNKER') {
+      p.ridingVehicleId = null;
+      world.activeCharging = null;
       enterBunkerScene(world, interaction.bunkerId);
       return;
     }
@@ -1332,8 +1783,164 @@ export function stepWorld(
       return;
     }
     if (interaction.kind === 'ENTER_SHOP') {
+      world.activeCharging = null;
       enterShopScene(world, interaction.shopId);
       return;
+    }
+    if (interaction.kind === 'BOARD_VEHICLE') {
+      const v = (world.vehicles ?? []).find((x) => x.id === interaction.vehicleId);
+      if (v) {
+        world.activeCharging = null;
+        p.ridingVehicleId = v.id;
+        sound.playPickup(false);
+        setToast(
+          world,
+          `Boarded ${v.name} (Battery ${Math.round(v.battery)}%). Move fast with zero stamina loss!`,
+          3.4
+        );
+      }
+      return;
+    }
+    if (interaction.kind === 'EXIT_VEHICLE') {
+      p.ridingVehicleId = null;
+      p.y -= 6;
+      sound.playPickup(false);
+      return;
+    }
+    if (interaction.kind === 'CHARGE_VEHICLE') {
+      const station = (world.chargeStations ?? []).find(
+        (s) => s.id === interaction.stationId
+      );
+      if (station && station.online) {
+        startTimedCharging(world, {
+          target: 'TRANSPORT',
+          stationId: station.id,
+          vehicleId: interaction.vehicleId,
+          label: `Charging ${activeVehicle?.name ?? 'Transport'} & Suit`,
+          progress: 0,
+          ratePerSec: 22,
+        });
+        setToast(world, `Charging at ${station.name}... stay parked until full!`, 3.0);
+      }
+      return;
+    }
+    if (interaction.kind === 'USE_CHARGE_STATION') {
+      const station = (world.chargeStations ?? []).find(
+        (s) => s.id === interaction.stationId
+      );
+      if (!station) return;
+      if (!station.online) {
+        const need = station.repairScrapCost ?? 2;
+        if (world.backpack.scrap + world.bunkerSupplies.scrap < need) {
+          setToast(world, `Need ${need} Scrap to repair ${station.name}!`, 3.0);
+          return;
+        }
+        const fromPack = Math.min(world.backpack.scrap, need);
+        world.backpack.scrap -= fromPack;
+        world.bunkerSupplies.scrap = Math.max(
+          0,
+          world.bunkerSupplies.scrap - (need - fromPack)
+        );
+        station.online = true;
+        sound.playBunkerDoor();
+        spawnParticles(world, station.x, station.y - 40, 14, '#38BDF8', 110, 180);
+        setToast(
+          world,
+          `${station.name} repaired & online! Press E again to start charging.`,
+          3.6
+        );
+        return;
+      }
+      startTimedCharging(world, {
+        target: 'STATION',
+        stationId: station.id,
+        label: `Charging at ${station.name}`,
+        progress: 0,
+        ratePerSec: 23,
+      });
+      setToast(world, `Charging Suit & Power Bank at ${station.name}...`, 2.8);
+      return;
+    }
+    if (interaction.kind === 'USE_STRUCTURE') {
+      const st = (world.structures ?? []).find(
+        (x) => x.id === interaction.structureId
+      );
+      if (!st) return;
+      if (st.kind === 'STORY_TERMINAL' || st.kind === 'RADIO_TOWER') {
+        const log = (world.storyLogs ?? []).find((l) => l.id === st.storyId);
+        if (log && !log.discovered) {
+          log.discovered = true;
+          sound.playSurvivorFound();
+          spawnParticles(world, st.x, st.y - 36, 14, '#FBBF24', 100, 160);
+          if (log.id === 'log_2') {
+            world.caps += 6;
+          } else if (log.id === 'log_3') {
+            world.caps += 8;
+            addSupply(world.backpack, 'RAD_PILLS', 1);
+          } else if (log.id === 'log_4') {
+            world.caps += 10;
+            p.ammo += 2;
+          } else if (log.id === 'log_5') {
+            addSupply(world.backpack, 'MEDKIT', 1);
+            addSupply(world.backpack, 'FILTER_MASK', 1);
+          } else if (log.id === 'log_6') {
+            world.caps += 12;
+            addSupply(world.backpack, 'SCRAP', 2);
+          } else if (log.id === 'log_7') {
+            world.caps += 15;
+            addSupply(world.backpack, 'ARMOR_PLATE', 1);
+          }
+          setToast(world, `Story Unlocked · Ch.${log.chapter}: ${log.title}`, 4.5);
+        }
+        callbacks.onOpenStoryLog(st.storyId);
+        return;
+      }
+      if (st.usedToday) {
+        setToast(world, `${st.name} already used today. Returns tomorrow.`, 2.4);
+        return;
+      }
+      if (st.kind === 'WATER_PUMP') {
+        st.usedToday = true;
+        if (sumSupplies(world.backpack) < packCap) {
+          addSupply(world.backpack, 'WATER', 1);
+          addFloatingText(world, st.x, st.y - 40, '+1 WATER', '#5EEAD4');
+          setToast(world, 'Pumped +1 Clean Water into backpack!', 2.6);
+        } else {
+          p.hp = Math.min(p.maxHp, p.hp + 15);
+          p.radiation = Math.max(0, p.radiation - 15);
+          addFloatingText(world, st.x, st.y - 40, '+15 HP · -15 Rad', '#5EEAD4');
+          setToast(world, 'Drank fresh water (+15 HP · -15 Rad)!', 2.6);
+        }
+        sound.playPickup(false);
+        return;
+      }
+      if (st.kind === 'VENDING_MACHINE') {
+        st.usedToday = true;
+        if (world.caps >= 4) {
+          world.caps -= 4;
+          addSupply(world.backpack, 'FOOD', 1);
+          addSupply(world.backpack, 'WATER', 1);
+          addFloatingText(world, st.x, st.y - 40, '+1 Food · +1 Water', '#E59838');
+          setToast(world, 'Bought emergency rations (-4 Caps -> +1 Food, +1 Water)!', 3.0);
+        } else {
+          addSupply(world.backpack, 'FOOD', 1);
+          addFloatingText(world, st.x, st.y - 40, '+1 Emergency Ration', '#E59838');
+          setToast(world, 'Dispenser coin return jammed—grabbed +1 free Ration!', 3.0);
+        }
+        sound.playPickup(false);
+        return;
+      }
+      if (st.kind === 'DECON_SHOWER') {
+        startTimedCharging(world, {
+          target: 'DECON',
+          stationId: st.id,
+          label: 'Decon Shower Active',
+          progress: 0,
+          ratePerSec: 40,
+        });
+        setToast(world, 'Stepping under Decon Mist—hold steady...', 2.6);
+        return;
+      }
     }
     if (interaction.kind === 'SEARCH_CONTAINER') {
       const c = world.containers.find((x) => x.id === interaction.containerId);
@@ -1342,11 +1949,17 @@ export function stepWorld(
         const space = packCap - sumSupplies(world.backpack);
         const take = Math.min(c.rewardAmount, Math.max(0, space));
         if (take > 0) addSupply(world.backpack, c.rewardSupply, take);
+        if (c.rewardExtraSupply && space - take > 0) {
+          addSupply(world.backpack, c.rewardExtraSupply, 1);
+        }
         world.caps += c.rewardCaps;
         if (c.rewardAmmo) p.ammo += c.rewardAmmo;
 
         const unlockedParts: string[] = [];
         if (take > 0) unlockedParts.push(`+${take} ${c.rewardSupply}`);
+        if (c.rewardExtraSupply && space - take > 0) {
+          unlockedParts.push(`+1 ${c.rewardExtraSupply}`);
+        }
         if (c.rewardAmmo) unlockedParts.push(`+${c.rewardAmmo} Ammo`);
         unlockedParts.push(`+${c.rewardCaps} Caps`);
 
@@ -1452,6 +2065,17 @@ export function buildHudSnapshot(world: WorldState): HudSnapshot {
     activeLocationTitle = `${sh?.name ?? 'Shop'} · Inside`;
   }
 
+  const suitMaxCharge = getSuitMaxCharge(world.upgrades);
+  const powerBankMax = getPowerBankMax(world.upgrades);
+  const activeVeh = p.ridingVehicleId
+    ? (world.vehicles ?? []).find((v) => v.id === p.ridingVehicleId) ?? null
+    : null;
+  const storyLogs = world.storyLogs ?? [];
+  const discoveredStoryCount = storyLogs.filter((l) => l.discovered).length;
+
+  const extraProtected =
+    (p.filterMaskTimer ?? 0) > 0 || (activeVeh?.radShieldBonus ?? 0) >= 0.5;
+
   return {
     scene: world.scene,
     activeLocationTitle,
@@ -1466,7 +2090,24 @@ export function buildHudSnapshot(world: WorldState): HudSnapshot {
     isExhausted: Boolean(p.exhausted || p.stamina < 20),
     radiation: Math.round(p.radiation),
     suitCharge: Math.round(p.suitCharge),
-    suitProtected,
+    suitMaxCharge,
+    powerBankCharge: Math.round(p.powerBankCharge ?? 0),
+    powerBankMax,
+    armorShield: Math.round(p.armorShield ?? 0),
+    radPillsTimer: Math.ceil(p.radPillsTimer ?? 0),
+    filterMaskTimer: Math.ceil(p.filterMaskTimer ?? 0),
+    activeCharging: world.activeCharging ? {...world.activeCharging} : null,
+    ridingVehicle: activeVeh
+      ? {
+          id: activeVeh.id,
+          name: activeVeh.name,
+          battery: Math.round(activeVeh.battery),
+          maxBattery: activeVeh.maxBattery,
+        }
+      : null,
+    discoveredStoryCount,
+    totalStoryCount: storyLogs.length,
+    suitProtected: suitProtected || extraProtected,
     wearingSuit: p.equippedOutfit !== 'SCAVENGER_COAT',
     equippedWeapon: p.equippedWeapon,
     ownedWeapons: [...p.ownedWeapons],
@@ -1736,6 +2377,108 @@ export function renderWorld(
     ctx.fillText('SHOP OPEN', sh.townX, dy - 9);
   }
 
+  // Charge Stations on the map
+  for (const st of world.chargeStations ?? []) {
+    if (st.x < camX - 80 || st.x > camX + viewW + 80) continue;
+    ctx.fillStyle = '#1F2937';
+    ctx.fillRect(st.x - 18, st.y - 78, 36, 78);
+    ctx.strokeStyle = st.online ? '#38BDF8' : '#F59E0B';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(st.x - 18, st.y - 78, 36, 78);
+    // Solar panel roof
+    ctx.fillStyle = st.online ? '#0284C7' : '#451A03';
+    ctx.beginPath();
+    ctx.moveTo(st.x - 28, st.y - 78);
+    ctx.lineTo(st.x + 28, st.y - 90);
+    ctx.lineTo(st.x + 28, st.y - 82);
+    ctx.lineTo(st.x - 28, st.y - 72);
+    ctx.closePath();
+    ctx.fill();
+    // Bolt / status core
+    ctx.fillStyle = st.online ? '#38BDF8' : Math.sin(now * 6) > 0 ? '#EF4444' : '#78350F';
+    ctx.fillRect(st.x - 8, st.y - 54, 16, 22);
+    ctx.fillStyle = '#111315';
+    ctx.fillRect(st.x - 36, st.y - 108, 72, 16);
+    ctx.fillStyle = st.online ? '#7DD3FC' : '#FCD34D';
+    ctx.font = '700 9px "Barlow Condensed", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(st.online ? 'CHARGE STATION' : 'OFFLINE STATION', st.x, st.y - 97);
+
+    if (
+      world.activeCharging &&
+      world.activeCharging.stationId === st.id &&
+      (world.activeCharging.target === 'STATION' ||
+        world.activeCharging.target === 'TRANSPORT')
+    ) {
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(st.x, st.y - 46);
+      ctx.lineTo(world.player.x + world.player.w / 2, world.player.y + 18);
+      ctx.stroke();
+    }
+  }
+
+  // Interactive Map Structures (Terminals, Radio Dish, Decon, Water Pump, Vending)
+  for (const ms of world.structures ?? []) {
+    if (ms.x < camX - 80 || ms.x > camX + viewW + 80) continue;
+    if (ms.kind === 'STORY_TERMINAL') {
+      const log = (world.storyLogs ?? []).find((l) => l.id === ms.storyId);
+      const read = Boolean(log?.discovered);
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(ms.x - 14, ms.y - 56, 28, 56);
+      ctx.fillStyle = read ? '#34D399' : '#FBBF24';
+      ctx.fillRect(ms.x - 9, ms.y - 48, 18, 14);
+      ctx.fillStyle = read ? '#A7F3D0' : '#FDE68A';
+      ctx.font = '700 9px "Barlow Condensed", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(read ? 'LOG READ' : 'STORY LOG', ms.x, ms.y - 62);
+    } else if (ms.kind === 'RADIO_TOWER') {
+      ctx.strokeStyle = '#94A3B8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(ms.x - 14, ms.y);
+      ctx.lineTo(ms.x, ms.y - 82);
+      ctx.lineTo(ms.x + 14, ms.y);
+      ctx.stroke();
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(ms.x, ms.y - 84, 9, Math.PI * 0.8, Math.PI * 1.9);
+      ctx.fill();
+      ctx.fillStyle = '#7DD3FC';
+      ctx.font = '700 9px "Barlow Condensed", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('BEACON DISH', ms.x, ms.y - 98);
+    } else if (ms.kind === 'DECON_SHOWER') {
+      ctx.fillStyle = '#0F766E';
+      ctx.fillRect(ms.x - 22, ms.y - 68, 8, 68);
+      ctx.fillRect(ms.x + 14, ms.y - 68, 8, 68);
+      ctx.fillRect(ms.x - 24, ms.y - 74, 48, 10);
+      ctx.fillStyle = ms.usedToday ? '#64748B' : '#5EEAD4';
+      ctx.font = '700 9px "Barlow Condensed", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(ms.usedToday ? 'DECON USED' : 'DECON BOOTH', ms.x, ms.y - 80);
+    } else if (ms.kind === 'WATER_PUMP') {
+      ctx.fillStyle = '#0369A1';
+      ctx.fillRect(ms.x - 8, ms.y - 42, 16, 42);
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillRect(ms.x - 14, ms.y - 34, 24, 6);
+      ctx.fillStyle = ms.usedToday ? '#64748B' : '#7DD3FC';
+      ctx.font = '700 9px "Barlow Condensed", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(ms.usedToday ? 'PUMP DRY' : 'WATER PUMP', ms.x, ms.y - 50);
+    } else if (ms.kind === 'VENDING_MACHINE') {
+      ctx.fillStyle = '#7C2D12';
+      ctx.fillRect(ms.x - 16, ms.y - 60, 32, 60);
+      ctx.fillStyle = ms.usedToday ? '#1E293B' : '#F59E0B';
+      ctx.fillRect(ms.x - 10, ms.y - 50, 20, 22);
+      ctx.fillStyle = ms.usedToday ? '#64748B' : '#FDE68A';
+      ctx.font = '700 9px "Barlow Condensed", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(ms.usedToday ? 'EMPTY' : 'RATIONS 4c', ms.x, ms.y - 66);
+    }
+  }
+
   // Platforms
   for (const pl of world.platforms) {
     if (pl.crumbled) continue;
@@ -1915,6 +2658,39 @@ export function renderWorld(
     ctx.fillRect(s.x + 14, s.y + 30, 5, 8);
   }
 
+  // Electric Transports (Vehicles)
+  for (const v of world.vehicles ?? []) {
+    if (v.x + v.w < camX - 60 || v.x > camX + viewW + 60) continue;
+    ctx.fillStyle = v.color;
+    ctx.fillRect(v.x + 2, v.y + 8, v.w - 4, v.h - 14);
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(v.x + 12, v.y, v.w - 24, 12);
+    // Windshield
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(
+      v.facing === 1 ? v.x + v.w - 20 : v.x + 12,
+      v.y + 2,
+      8,
+      7
+    );
+    // Wheels
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(v.x + 13, v.y + v.h - 4, 8, 0, Math.PI * 2);
+    ctx.arc(v.x + v.w - 13, v.y + v.h - 4, 8, 0, Math.PI * 2);
+    ctx.fill();
+    // Battery bar above vehicle
+    ctx.fillStyle = '#111315';
+    ctx.fillRect(v.x + 6, v.y - 11, v.w - 12, 5);
+    ctx.fillStyle = v.battery > 20 ? '#38BDF8' : '#EF4444';
+    ctx.fillRect(
+      v.x + 6,
+      v.y - 11,
+      (v.w - 12) * Math.max(0, Math.min(1, v.battery / v.maxBattery)),
+      5
+    );
+  }
+
   // Player (Outfit-colored!)
   const p = world.player;
   const outfit = OUTFITS[p.equippedOutfit];
@@ -1934,7 +2710,9 @@ export function renderWorld(
     ctx.fillStyle = outfit.visorColor;
     ctx.fillRect(1, -18, 7, 5);
     const legSwing =
-      Math.abs(p.vx) > 20 && p.onGround ? Math.sin(p.animTime * 4) * 5 : 0;
+      !p.ridingVehicleId && Math.abs(p.vx) > 20 && p.onGround
+        ? Math.sin(p.animTime * 4) * 5
+        : 0;
     ctx.fillStyle = '#1F2937';
     ctx.fillRect(-6 + legSwing, 11, 5, 10);
     ctx.fillRect(2 - legSwing, 11, 5, 10);
@@ -1974,14 +2752,39 @@ export function renderWorld(
   }
   ctx.globalAlpha = 1;
 
+  if (world.activeCharging) {
+    const cx = p.x + p.w / 2;
+    const cy = p.y - 42;
+    ctx.fillStyle = 'rgba(17, 19, 21, 0.94)';
+    ctx.fillRect(cx - 70, cy - 16, 140, 22);
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(cx - 70, cy - 16, 140, 22);
+    ctx.fillStyle = '#0EA5E9';
+    ctx.fillRect(
+      cx - 66,
+      cy - 2,
+      132 * Math.max(0, Math.min(1, world.activeCharging.progress)),
+      4
+    );
+    ctx.fillStyle = '#BAE6FD';
+    ctx.font = '700 10px "Barlow Condensed", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      `${world.activeCharging.label} ${Math.round(world.activeCharging.progress * 100)}%`,
+      cx,
+      cy - 5
+    );
+  }
+
   if (world.activeInteraction) {
     const ix = p.x + p.w / 2;
     const iy = p.y - 24;
     ctx.fillStyle = 'rgba(17, 19, 21, 0.9)';
-    ctx.fillRect(ix - 80, iy - 18, 160, 22);
+    ctx.fillRect(ix - 86, iy - 18, 172, 22);
     ctx.strokeStyle = '#E59838';
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(ix - 80, iy - 18, 160, 22);
+    ctx.strokeRect(ix - 86, iy - 18, 172, 22);
     ctx.fillStyle = '#FDE68A';
     ctx.font = '700 11px "Barlow Condensed", sans-serif';
     ctx.textAlign = 'center';

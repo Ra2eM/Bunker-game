@@ -16,6 +16,7 @@ import {
 import {auth, db, handleFirestoreError, OperationType} from '../firebase';
 import {SaveSummary} from './storage';
 import {WorldState} from './types';
+import {ensureWorldDefaults} from './world';
 
 export interface CloudSaveRecord {
   id: string;
@@ -75,7 +76,7 @@ export function serializeWorldForCloud(world: WorldState): WorldState {
 }
 
 export function hydrateCloudWorld(rawWorld: WorldState): WorldState {
-  return {
+  return ensureWorldDefaults({
     ...rawWorld,
     particles: Array.isArray(rawWorld.particles) ? rawWorld.particles : [],
     floatingTexts: Array.isArray(rawWorld.floatingTexts)
@@ -88,7 +89,7 @@ export function hydrateCloudWorld(rawWorld: WorldState): WorldState {
     lastMessageTimer: 3.2,
     causeOfDeath: null,
     activeInteraction: null,
-  };
+  });
 }
 
 export async function ensureUserProfile(
