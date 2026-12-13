@@ -1,3 +1,4 @@
+import {updatePlayerStamina} from './engine';
 import {OUTFITS, WEAPONS} from './items';
 import {sound} from './sound';
 import {
@@ -241,27 +242,25 @@ export function stepInterior(
     world.transitionTimer = Math.max(0, world.transitionTimer - clampedDt);
   }
 
-  // Stamina & Sprint inside rooms
-  const wantsSprint =
-    input.sprint && p.stamina > 2 && (input.left || input.right);
-  p.isSprinting = wantsSprint;
-  if (wantsSprint) {
-    p.stamina = Math.max(
-      0,
-      p.stamina - 16 * outfit.staminaCostMult * clampedDt
-    );
-  } else {
-    p.stamina = Math.min(100, p.stamina + 30 * clampedDt);
-  }
-
-  // Player horizontal movement inside room
+  // Stamina, Sprint, Low-Stamina Slowdown & Suit Speed inside rooms
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-  const baseSpeed = 235 + outfit.speedBonus + world.upgrades.bootsLevel * 12;
-  const speed = wantsSprint ? baseSpeed * 1.45 : baseSpeed;
+  const {isSprinting, speedMultiplier} = updatePlayerStamina(
+    world,
+    dir,
+    input.sprint,
+    clampedDt,
+    1.35
+  );
+
+  const baseSpeed = Math.max(
+    130,
+    235 + outfit.speedBonus + world.upgrades.bootsLevel * 12
+  );
+  const speed = baseSpeed * speedMultiplier;
   if (dir !== 0) {
     intr.playerFacing = dir > 0 ? 1 : -1;
     intr.playerVx = dir * speed;
-    intr.animTime += clampedDt * (wantsSprint ? 3.0 : 2.1);
+    intr.animTime += clampedDt * (isSprinting ? 3.0 : 2.1);
   } else {
     intr.playerVx *= 0.65;
     if (Math.abs(intr.playerVx) < 5) intr.playerVx = 0;

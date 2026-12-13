@@ -12,6 +12,7 @@ import {
   Pause,
   Radiation,
   Shield,
+  Shirt,
   Users,
   Utensils,
   Volume2,
@@ -29,6 +30,7 @@ interface HudOverlayProps {
   onToggleFullscreen: () => void;
   onOpenBackpack: () => void;
   onCycleWeapon: () => void;
+  onToggleSuit: () => void;
   onTriggerInteraction: () => void;
   onPause: () => void;
 }
@@ -48,6 +50,7 @@ export function HudOverlay({
   onToggleFullscreen,
   onOpenBackpack,
   onCycleWeapon,
+  onToggleSuit,
   onTriggerInteraction,
   onPause,
 }: HudOverlayProps) {
@@ -62,9 +65,9 @@ export function HudOverlay({
 
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-20 safe-hud-padding flex flex-col gap-2">
-      {/* Top Floating Pods Row (NO single giant full-width GUI bar) */}
+      {/* Top Floating Pods Row (separate bars, no giant top bar) */}
       <div className="flex items-start justify-between gap-2">
-        {/* Left: 3 Completely Separate Survival Bars + Suit/Rad Pod */}
+        {/* Left: 3 Completely Separate Survival Bars + Suit/Rad Controls */}
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {/* Separate Health Bar */}
@@ -121,26 +124,38 @@ export function HudOverlay({
 
             {/* Separate Stamina Bar */}
             <div
-              className="bg-[#111315]/88 backdrop-blur-md border border-sky-400/25 rounded-xl px-2.5 py-1.5 shadow-lg min-w-[98px] sm:min-w-[114px]"
-              title="Stamina"
+              className={`bg-[#111315]/88 backdrop-blur-md border rounded-xl px-2.5 py-1.5 shadow-lg min-w-[104px] sm:min-w-[122px] ${
+                hud.isExhausted ? 'border-orange-400/65' : 'border-sky-400/25'
+              }`}
+              title={
+                hud.isExhausted
+                  ? 'Low Stamina: cannot run and walking is slower'
+                  : 'Stamina'
+              }
             >
               <div className="flex items-center justify-between gap-1.5 text-[10px] leading-none font-mono-tabular mb-1">
-                <span className="flex items-center gap-1 font-semibold text-sky-300">
-                  <Zap className="w-3 h-3 text-sky-400 shrink-0" />
-                  <span>Stamina</span>
+                <span
+                  className={`flex items-center gap-1 font-semibold ${
+                    hud.isExhausted ? 'text-orange-300' : 'text-sky-300'
+                  }`}
+                >
+                  <Zap className="w-3 h-3 shrink-0" />
+                  <span>{hud.isExhausted ? 'Low Stam' : 'Stamina'}</span>
                 </span>
                 <span className="font-bold text-[#F3EFE6]">{hud.stamina}%</span>
               </div>
               <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-sky-400 transition-all duration-100"
+                  className={`h-full rounded-full transition-all duration-100 ${
+                    hud.isExhausted ? 'bg-orange-400' : 'bg-sky-400'
+                  }`}
                   style={{width: `${stamPct}%`}}
                 />
               </div>
             </div>
           </div>
 
-          {/* Separate Radiation & Suit Charge + Compass Chips */}
+          {/* Separate Radiation + Quick Suit ON/OFF Toggle + Compass */}
           <div className="flex flex-wrap items-center gap-1.5">
             <div className="flex items-center gap-2 bg-[#111315]/82 backdrop-blur-sm border border-white/10 rounded-lg px-2 py-1 text-[11px] font-mono-tabular">
               <span
@@ -166,9 +181,23 @@ export function HudOverlay({
                   ? 'NO SUIT'
                   : suitWarning
                   ? '0% DRAIN'
-                  : `Suit ${hud.suitCharge}%`}
+                  : `${hud.suitCharge}%`}
               </span>
             </div>
+
+            <button
+              type="button"
+              onClick={onToggleSuit}
+              title="Put Radiation Suit On/Off (V)"
+              className={`pointer-events-auto min-h-[28px] px-2.5 py-0.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 active:scale-95 transition shadow ${
+                hud.wearingSuit
+                  ? 'bg-amber-500/20 border-amber-400/45 text-amber-200 hover:bg-amber-500/30'
+                  : 'bg-white/10 border-white/20 text-[#E2DDD5] hover:bg-white/20'
+              }`}
+            >
+              <Shirt className="w-3.5 h-3.5 shrink-0" />
+              <span>{hud.wearingSuit ? 'Suit: ON' : 'Suit: OFF'}</span>
+            </button>
 
             {hud.scene === 'TOWN' ? (
               <div className="hidden sm:flex items-center gap-1.5 bg-[#111315]/78 backdrop-blur-sm border border-white/10 rounded-lg px-2.5 py-1 text-[11px] font-mono-tabular text-[#D6CFC2]">
@@ -304,10 +333,11 @@ export function HudOverlay({
               <button
                 type="button"
                 onClick={onPause}
-                aria-label="Pause game"
-                className="pointer-events-auto min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg hover:bg-white/10 text-[#E2DDD5] transition"
+                aria-label="Pause menu"
+                className="pointer-events-auto min-h-[32px] px-2 flex items-center justify-center gap-1 rounded-lg bg-white/10 hover:bg-white/20 text-[#F3EFE6] text-xs font-semibold transition"
               >
-                <Pause className="w-4 h-4" />
+                <Pause className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Pause</span>
               </button>
             </div>
           </div>
@@ -345,7 +375,7 @@ export function HudOverlay({
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span>
               {!outfit.usesCharge
-                ? 'NO RAD SUIT! Equip Hazmat Suit or return to Bunker!'
+                ? 'NO RAD SUIT! Put Suit ON (V) or return to Bunker!'
                 : 'SUIT CHARGE EMPTY! Return to Bunker Suit Dock!'}
             </span>
           </div>

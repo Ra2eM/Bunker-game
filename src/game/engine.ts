@@ -110,6 +110,81 @@ export function cycleWeapon(world: WorldState) {
   setToast(world, `Equipped ${WEAPONS[next].name}`, 2.2);
 }
 
+export function toggleRadiationSuit(world: WorldState) {
+  const p = world.player;
+  if (p.equippedOutfit !== 'SCAVENGER_COAT') {
+    p.lastSuitOutfit = p.equippedOutfit;
+    p.equippedOutfit = 'SCAVENGER_COAT';
+    p.maxHp = 100;
+    p.hp = Math.min(p.hp, p.maxHp);
+    sound.playPickup(false);
+    setToast(
+      world,
+      'Radiation Suit taken OFF — faster & saves stamina, fatal in radiation!',
+      3.2
+    );
+  } else {
+    const suit =
+      p.lastSuitOutfit &&
+      p.lastSuitOutfit !== 'SCAVENGER_COAT' &&
+      p.ownedOutfits.includes(p.lastSuitOutfit)
+        ? p.lastSuitOutfit
+        : p.ownedOutfits.find((id) => id !== 'SCAVENGER_COAT');
+    if (!suit) {
+      setToast(world, 'You do not own a radiation suit yet!', 2.6);
+      return;
+    }
+    p.equippedOutfit = suit;
+    p.maxHp = 100 + OUTFITS[suit].maxHpBonus;
+    sound.playPickup(true);
+    setToast(world, `Put ${OUTFITS[suit].name} ON!`, 2.6);
+  }
+}
+
+export function updatePlayerStamina(
+  world: WorldState,
+  moveDir: number,
+  wantsSprintInput: boolean,
+  dt: number,
+  recoverMult = 1
+): {isSprinting: boolean; speedMultiplier: number} {
+  const p = world.player;
+  const outfit = OUTFITS[p.equippedOutfit];
+
+  if (p.stamina <= 10) {
+    if (!p.exhausted) {
+      p.exhausted = true;
+      setToast(world, 'Stamina low! Stand still to catch your breath.', 2.6);
+    }
+  } else if (p.exhausted && p.stamina >= 28) {
+    p.exhausted = false;
+  }
+
+  const canRun = !p.exhausted && p.stamina > 15;
+  const isSprinting = wantsSprintInput && canRun && moveDir !== 0;
+  p.isSprinting = isSprinting;
+
+  if (isSprinting) {
+    p.stamina = Math.max(0, p.stamina - 7.8 * outfit.staminaCostMult * dt);
+  } else if (moveDir !== 0) {
+    const walkBaseDrain = outfit.usesCharge ? 1.65 : 1.05;
+    p.stamina = Math.max(
+      0,
+      p.stamina - walkBaseDrain * outfit.staminaCostMult * dt
+    );
+  } else {
+    p.stamina = Math.min(100, p.stamina + 18 * recoverMult * dt);
+  }
+
+  const speedMultiplier = isSprinting
+    ? 1.46
+    : p.exhausted || p.stamina < 20
+    ? 0.62
+    : 1.0;
+
+  return {isSprinting, speedMultiplier};
+}
+
 export function useFieldMed(world: WorldState): boolean {
   const p = world.player;
   if (p.radiation >= 25 && world.backpack.radAway > 0) {
@@ -532,28 +607,30 @@ export function stepWorld(
   if (p.attackCooldown > 0)
     p.attackCooldown = Math.max(0, p.attackCooldown - clampedDt);
 
-  // Stamina, Sprint & Hunger!
+  // Stamina, Sprint, Low-Stamina Slowdown & Hunger!
   const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-  const wantsSprint = input.sprint && p.stamina > 2 && moveDir !== 0;
-  p.isSprinting = wantsSprint;
-  if (wantsSprint) {
-    p.stamina = Math.max(0, p.stamina - 24 * outfit.staminaCostMult * clampedDt);
-  } else {
-    p.stamina = Math.min(100, p.stamina + 20 * clampedDt);
-  }
+  const {isSprinting, speedMultiplier} = updatePlayerStamina(
+    world,
+    moveDir,
+    input.sprint,
+    clampedDt,
+    1
+  );
 
   // Hunger slowly drains outdoors
   p.hunger = Math.max(
     0,
-    p.hunger - (wantsSprint ? 0.65 : 0.38) * clampedDt
+    p.hunger - (isSprinting ? 0.65 : 0.36) * clampedDt
   );
   if (p.hunger <= 0) {
     p.hp = Math.max(0, p.hp - 2.0 * clampedDt);
   }
 
-  const baseMoveSpeed =
-    BASE_SPEED + outfit.speedBonus + world.upgrades.bootsLevel * 14;
-  const maxSpeed = wantsSprint ? baseMoveSpeed * 1.48 : baseMoveSpeed;
+  const baseMoveSpeed = Math.max(
+    130,
+    BASE_SPEED + outfit.speedBonus + world.upgrades.bootsLevel * 14
+  );
+  const maxSpeed = baseMoveSpeed * speedMultiplier;
 
   if (moveDir !== 0) {
     p.facing = moveDir > 0 ? 1 : -1;
@@ -1377,9 +1454,11 @@ export function buildHudSnapshot(world: WorldState): HudSnapshot {
     maxHp: p.maxHp,
     hunger: Math.round(p.hunger),
     stamina: Math.round(p.stamina),
+    isExhausted: Boolean(p.exhausted || p.stamina < 20),
     radiation: Math.round(p.radiation),
     suitCharge: Math.round(p.suitCharge),
     suitProtected,
+    wearingSuit: p.equippedOutfit !== 'SCAVENGER_COAT',
     equippedWeapon: p.equippedWeapon,
     ownedWeapons: [...p.ownedWeapons],
     equippedOutfit: p.equippedOutfit,

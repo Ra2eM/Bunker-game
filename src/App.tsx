@@ -4,10 +4,14 @@ import {
   Download,
   Maximize2,
   Minimize2,
+  RotateCcw,
   RotateCw,
   Save,
+  Shirt,
   Smartphone,
   Upload,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {BackpackModal} from './components/BackpackModal';
 import {BuildBunkerModal} from './components/BuildBunkerModal';
@@ -24,6 +28,7 @@ import {
   setToast,
   startNextDay,
   stepWorld,
+  toggleRadiationSuit,
   useFieldMed,
   VIRTUAL_HEIGHT,
 } from './game/engine';
@@ -301,6 +306,10 @@ export default function App() {
         cycleWeapon(worldRef.current);
         setHud(buildHudSnapshot(worldRef.current));
       }
+      if (code === 'KeyV') {
+        toggleRadiationSuit(worldRef.current);
+        setHud(buildHudSnapshot(worldRef.current));
+      }
       if (code === 'KeyE') {
         inp.interactJustPressed = true;
       }
@@ -312,6 +321,9 @@ export default function App() {
         openBackpack();
       }
       if (code === 'Escape' || code === 'KeyP') {
+        saveWorld(worldRef.current);
+        setSaveSummary(loadStats());
+        setSaveFeedback(null);
         setScreen('PAUSED');
       }
     };
@@ -999,6 +1011,12 @@ export default function App() {
                   cycleWeapon(worldRef.current);
                   setHud(buildHudSnapshot(worldRef.current));
                 }}
+                onToggleSuit={() => {
+                  sound.unlock();
+                  toggleRadiationSuit(worldRef.current);
+                  saveWorld(worldRef.current);
+                  setHud(buildHudSnapshot(worldRef.current));
+                }}
                 onTriggerInteraction={() => {
                   sound.unlock();
                   inputRef.current.interactJustPressed = true;
@@ -1020,6 +1038,7 @@ export default function App() {
                   ownedWeaponCount={hud.ownedWeapons.length}
                   ammo={hud.ammo}
                   isRunning={touchRunActive}
+                  isExhausted={hud.isExhausted}
                   onSprintToggle={() => {
                     sound.unlock();
                     const next = !touchRunActive;
@@ -1129,134 +1148,202 @@ export default function App() {
           )}
 
           {screen === 'PAUSED' && (
-            <div className="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 safe-hud-padding">
-              <div className="w-full max-w-sm max-h-full custom-scroll bg-[#181B1E] border border-white/15 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xl">
-                <div>
-                  <p className="text-xs font-mono-tabular text-amber-400">
-                    Day {hud.day} · {hud.activeLocationTitle} · Auto-Save Active
-                  </p>
-                  <h2 className="font-display text-3xl font-bold text-[#F3EFE6]">
-                    Expedition Paused
-                  </h2>
-                </div>
-
-                <div className="space-y-1.5 text-xs text-[#9CA3AF]">
-                  <p>
-                    Rescued:{' '}
-                    <span className="text-[#E2DDD5] font-semibold">
-                      {hud.rescuedCount}/{hud.totalSurvivors} survivors
-                    </span>{' '}
-                    · Bunkers: {hud.builtBunkersCount}/{hud.totalBunkersCount}
-                  </p>
-                  <p>
-                    Controls: Move (A/D), Run (Shift), Jump (Space), Attack/Fire (F), Swap Weapon (Q), Backpack (B), Med/Eat (H), Interact (E)
-                  </p>
-                </div>
-
-                {saveFeedback && (
-                  <div className="rounded-lg bg-emerald-500/15 border border-emerald-500/35 px-3 py-2 text-xs text-emerald-300 font-medium">
-                    {saveFeedback}
+            <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 safe-hud-padding">
+              <div className="w-full max-w-2xl max-h-full bg-[#181B1E] border border-white/15 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
+                {/* Pause Header */}
+                <div className="px-4 sm:px-5 py-3 border-b border-white/10 bg-[#14171A] flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-mono-tabular text-amber-400">
+                      Day {hud.day} · {hud.activeLocationTitle} · Auto-Save Active
+                    </p>
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F3EFE6] leading-none">
+                      Pause Menu
+                    </h2>
                   </div>
-                )}
-
-                <div className="flex flex-col gap-2">
                   <button
                     type="button"
                     onClick={() => setScreen('PLAYING')}
-                    className="min-h-[44px] w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-sm transition"
+                    className="min-h-[40px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-xs transition whitespace-nowrap"
                   >
-                    Resume
+                    Resume Game
                   </button>
+                </div>
 
-                  <button
-                    type="button"
-                    onClick={handleManualSave}
-                    className="min-h-[42px] w-full rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/35 text-emerald-300 font-semibold text-sm flex items-center justify-center gap-2 transition"
-                  >
-                    {saveFeedback === 'Game saved!' ? (
-                      <>
-                        <Check className="w-4 h-4" />
-                        Saved
-                      </>
-                    ) : (
-                      <>
-                        <Save className="w-4 h-4" />
-                        Save Progress
-                      </>
-                    )}
-                  </button>
+                {/* Scrollable Body (landscape friendly 2-column grid) */}
+                <div className="flex-1 custom-scroll p-3 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Left: Status & Controls */}
+                  <div className="space-y-3">
+                    <div className="bg-[#111315] border border-white/10 rounded-xl p-3 space-y-2">
+                      <p className="text-xs font-semibold text-amber-400">
+                        Expedition Status
+                      </p>
+                      <div className="grid grid-cols-2 gap-1.5 text-xs font-mono-tabular text-[#D6CFC2]">
+                        <span>Health: {hud.hp}/{hud.maxHp}</span>
+                        <span>Hunger: {hud.hunger}%</span>
+                        <span>Stamina: {hud.stamina}%</span>
+                        <span>Radiation: {hud.radiation}%</span>
+                        <span>Suit: {hud.wearingSuit ? `${hud.suitCharge}%` : 'OFF'}</span>
+                        <span>Saved: {hud.rescuedCount}/{hud.totalSurvivors}</span>
+                      </div>
+                    </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={handleExportSave}
-                      className="min-h-[42px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs flex items-center justify-center gap-1.5 transition"
-                    >
-                      <Download className="w-4 h-4" />
-                      Export Save
-                    </button>
-
-                    <input
-                      ref={pauseFileInputRef}
-                      type="file"
-                      accept=".json,application/json"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = '';
-                        if (!file) return;
-                        await handleImportSaveFile(file);
-                      }}
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => pauseFileInputRef.current?.click()}
-                      className="min-h-[42px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs flex items-center justify-center gap-1.5 transition"
-                    >
-                      <Upload className="w-4 h-4" />
-                      Import Save
-                    </button>
+                    <div className="bg-[#111315] border border-white/10 rounded-xl p-3 space-y-1.5">
+                      <p className="text-xs font-semibold text-sky-300">
+                        Controls & Tips
+                      </p>
+                      <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] text-[#9CA3AF]">
+                        <span>Move: A / D or Arrows</span>
+                        <span>Run: Shift (drains stamina)</span>
+                        <span>Jump: Space / W</span>
+                        <span>Attack / Fire: F / J</span>
+                        <span>Interact / Doors: E</span>
+                        <span>Suit On/Off: V</span>
+                        <span>Swap Weapon: Q</span>
+                        <span>Backpack: B / I</span>
+                      </div>
+                      <p className="text-[11px] text-[#9CA3AF] pt-1 border-t border-white/10">
+                        Take your Radiation Suit off inside the bunker or clean zones to move faster and save stamina. Stand still to recover low stamina.
+                      </p>
+                    </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowTouchControls((v) => !v)}
-                    className="min-h-[42px] w-full rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-sm flex items-center justify-center gap-2 transition"
-                  >
-                    <Smartphone className="w-4 h-4" />
-                    Touch Controls: {showTouchControls ? 'On' : 'Off'}
-                  </button>
+                  {/* Right: Pause Actions */}
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toggleRadiationSuit(worldRef.current);
+                        saveWorld(worldRef.current);
+                        setHud(buildHudSnapshot(worldRef.current));
+                      }}
+                      className="min-h-[42px] w-full rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 text-sky-200 font-semibold text-xs flex items-center justify-center gap-2 transition"
+                    >
+                      <Shirt className="w-4 h-4" />
+                      {hud.wearingSuit ? 'Take Radiation Suit OFF' : 'Put Radiation Suit ON'}
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={toggleFullscreen}
-                    className="min-h-[42px] w-full rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-sm flex items-center justify-center gap-2 transition"
-                  >
-                    {isFullscreen ? (
-                      <>
-                        <Minimize2 className="w-4 h-4" />
-                        Exit Full Screen
-                      </>
-                    ) : (
-                      <>
-                        <Maximize2 className="w-4 h-4" />
-                        Full Screen
-                      </>
+                    <button
+                      type="button"
+                      onClick={handleManualSave}
+                      className="min-h-[42px] w-full rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/35 text-emerald-300 font-semibold text-xs flex items-center justify-center gap-2 transition"
+                    >
+                      {saveFeedback === 'Game saved!' ? (
+                        <>
+                          <Check className="w-4 h-4" />
+                          Saved
+                        </>
+                      ) : (
+                        <>
+                          <Save className="w-4 h-4" />
+                          Save Progress
+                        </>
+                      )}
+                    </button>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleExportSave}
+                        className="min-h-[40px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+                      >
+                        <Download className="w-4 h-4" />
+                        Export Save
+                      </button>
+
+                      <input
+                        ref={pauseFileInputRef}
+                        type="file"
+                        accept=".json,application/json"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          await handleImportSaveFile(file);
+                        }}
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => pauseFileInputRef.current?.click()}
+                        className="min-h-[40px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+                      >
+                        <Upload className="w-4 h-4" />
+                        Import Save
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !muted;
+                          setMuted(next);
+                          sound.setMuted(next);
+                        }}
+                        className="min-h-[40px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+                      >
+                        {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                        {muted ? 'Audio: Off' : 'Audio: On'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowTouchControls((v) => !v)}
+                        className="min-h-[40px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+                      >
+                        <Smartphone className="w-4 h-4" />
+                        Touch: {showTouchControls ? 'On' : 'Off'}
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={toggleFullscreen}
+                      className="min-h-[40px] w-full rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs flex items-center justify-center gap-2 transition"
+                    >
+                      {isFullscreen ? (
+                        <>
+                          <Minimize2 className="w-4 h-4" />
+                          Exit Full Screen
+                        </>
+                      ) : (
+                        <>
+                          <Maximize2 className="w-4 h-4" />
+                          Full Screen
+                        </>
+                      )}
+                    </button>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={startNewGame}
+                        className="min-h-[40px] rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/30 text-red-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Restart Run
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          saveWorld(worldRef.current);
+                          setSaveSummary(loadStats());
+                          setScreen('TITLE_MENU');
+                        }}
+                        className="min-h-[40px] rounded-xl bg-white/5 hover:bg-white/10 text-[#9CA3AF] font-semibold text-xs transition"
+                      >
+                        Exit to Title
+                      </button>
+                    </div>
+
+                    {saveFeedback && (
+                      <div className="rounded-lg bg-emerald-500/15 border border-emerald-500/35 px-3 py-1.5 text-xs text-emerald-300 font-medium text-center">
+                        {saveFeedback}
+                      </div>
                     )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      saveWorld(worldRef.current);
-                      setSaveSummary(loadStats());
-                      setScreen('TITLE_MENU');
-                    }}
-                    className="min-h-[42px] w-full rounded-xl bg-white/5 hover:bg-white/10 text-[#9CA3AF] font-semibold text-sm transition"
-                  >
-                    Save & Exit to Title
-                  </button>
+                  </div>
                 </div>
               </div>
             </div>

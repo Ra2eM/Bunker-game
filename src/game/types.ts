@@ -248,6 +248,8 @@ export interface Player {
   animTime: number;
   nearBunker: boolean;
   isSprinting: boolean;
+  exhausted?: boolean;
+  lastSuitOutfit?: OutfitId;
 }
 
 export interface Upgrades {
@@ -375,9 +377,11 @@ export interface HudSnapshot {
   maxHp: number;
   hunger: number;
   stamina: number;
+  isExhausted: boolean;
   radiation: number;
   suitCharge: number;
   suitProtected: boolean;
+  wearingSuit: boolean;
   equippedWeapon: WeaponId;
   ownedWeapons: WeaponId[];
   equippedOutfit: OutfitId;

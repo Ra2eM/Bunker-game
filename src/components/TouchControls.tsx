@@ -20,6 +20,7 @@ interface TouchControlsProps {
   ownedWeaponCount: number;
   ammo: number;
   isRunning: boolean;
+  isExhausted: boolean;
   onSprintToggle: () => void;
   onMoveChange: (dir: -1 | 0 | 1) => void;
   onJumpChange: (pressed: boolean) => void;
@@ -37,6 +38,7 @@ export function TouchControls({
   ownedWeaponCount,
   ammo,
   isRunning,
+  isExhausted,
   onSprintToggle,
   onMoveChange,
   onJumpChange,
@@ -72,17 +74,19 @@ export function TouchControls({
           type="button"
           onPointerDown={(e) => {
             e.preventDefault();
-            onSprintToggle();
+            if (!isExhausted) onSprintToggle();
           }}
           aria-label="Toggle Run"
           className={`pointer-events-auto min-h-[42px] px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 shadow-lg active:scale-95 transition ${
-            isRunning
+            isExhausted
+              ? 'bg-orange-950/80 border-orange-400/50 text-orange-300 opacity-75'
+              : isRunning
               ? 'bg-sky-400 border-sky-200 text-[#111315]'
               : 'bg-[#111315]/70 border-white/20 text-[#E2DDD5]'
           }`}
         >
           <Zap className="w-4 h-4 shrink-0" />
-          <span>{isRunning ? 'Run: ON' : 'Run'}</span>
+          <span>{isExhausted ? 'Low Stam' : isRunning ? 'Run: ON' : 'Run'}</span>
         </button>
 
         <div
