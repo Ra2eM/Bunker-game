@@ -1,0 +1,403 @@
+import {useState} from 'react';
+import {
+  Droplets,
+  Flame,
+  HeartPulse,
+  Radiation,
+  ShieldCheck,
+  Utensils,
+  Wrench,
+} from 'lucide-react';
+import {Survivor, WorldState} from '../game/types';
+
+interface BunkerModalProps {
+  world: WorldState;
+  onFeed: (id: string) => void;
+  onHydrate: (id: string) => void;
+  onHeal: (id: string) => void;
+  onDetox: (id: string) => void;
+  onAutoCare: () => void;
+  onUpgrade: (key: 'bootsLevel' | 'maskLevel' | 'packLevel' | 'crowbarLevel') => void;
+  onStartNextDay: () => void;
+  onExitBunker: () => void;
+}
+
+const BUNKER_ART = '/src/assets/images/bunker_interior_panel_1797172128248.jpg';
+
+function getUpgradeCost(level: number): {scrap: number; fuel: number} {
+  return {
+    scrap: 2 + level * 2,
+    fuel: 1 + level,
+  };
+}
+
+export function BunkerModal({
+  world,
+  onFeed,
+  onHydrate,
+  onHeal,
+  onDetox,
+  onAutoCare,
+  onUpgrade,
+  onStartNextDay,
+  onExitBunker,
+}: BunkerModalProps) {
+  const [tab, setTab] = useState<'SURVIVORS' | 'GEAR'>('SURVIVORS');
+  const [imgError, setImgError] = useState(false);
+
+  const inBunker = world.survivors.filter((s) => s.status === 'IN_BUNKER');
+  const missing = world.survivors.filter((s) => s.status !== 'IN_BUNKER');
+  const sup = world.bunkerSupplies;
+
+  const fuelNeeded = 1 + Math.floor(inBunker.length / 4);
+
+  const upgradeItems: Array<{
+    key: 'bootsLevel' | 'maskLevel' | 'packLevel' | 'crowbarLevel';
+    name: string;
+    desc: string;
+    level: number;
+  }> = [
+    {
+      key: 'bootsLevel',
+      name: 'Exo-Boots',
+      desc:
+        world.upgrades.bootsLevel === 0
+          ? 'Unlocks Double Jump and boosts run speed'
+          : 'Higher jump arc and faster sprint speed',
+      level: world.upgrades.bootsLevel,
+    },
+    {
+      key: 'maskLevel',
+      name: 'Lead-Lined Mask',
+      desc: 'Reduces fallout & puddle radiation absorption',
+      level: world.upgrades.maskLevel,
+    },
+    {
+      key: 'packLevel',
+      name: 'Expedition Pack',
+      desc: '+5 backpack slots & +1 survivor escort limit',
+      level: world.upgrades.packLevel,
+    },
+    {
+      key: 'crowbarLevel',
+      name: 'Reinforced Crowbar',
+      desc: 'Higher melee damage and wider strike reach',
+      level: world.upgrades.crowbarLevel,
+    },
+  ];
+
+  const renderConditionLabel = (s: Survivor) => {
+    if (s.health < 45) return 'Critical';
+    if (s.radiation >= 50) return 'Irradiated';
+    if (s.hunger < 35 || s.thirst < 35) return 'Needs Rations';
+    return 'Stable';
+  };
+
+  return (
+    <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 safe-hud-padding">
+      <div className="w-full max-w-5xl max-h-full bg-[#181B1E] border border-white/15 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
+        {/* Top scenic bunker header */}
+        <div className="relative h-28 sm:h-36 shrink-0 bg-[#22262A] overflow-hidden">
+          {!imgError ? (
+            <img
+              src={BUNKER_ART}
+              alt="Underground Bunker Interior"
+              referrerPolicy="no-referrer"
+              onError={() => setImgError(true)}
+              className="w-full h-full object-cover object-center opacity-75"
+            />
+          ) : (
+            <div className="w-full h-full bg-gradient-to-r from-[#22262A] via-[#2D3238] to-[#181B1E]" />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#181B1E] via-[#181B1E]/55 to-black/30" />
+
+          <div className="absolute inset-x-0 bottom-0 p-3 sm:p-4 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="text-xs font-mono-tabular text-amber-400">
+                Shelter 04 · Day {world.day}
+              </p>
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F3EFE6] leading-none">
+                Underground Bunker
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-xs font-mono-tabular text-[#E2DDD5] bg-[#111315]/85 border border-white/10 rounded-xl px-3 py-1.5">
+              <span className="flex items-center gap-1 text-amber-300">
+                <Utensils className="w-3.5 h-3.5" /> Food {sup.food}
+              </span>
+              <span className="flex items-center gap-1 text-teal-300">
+                <Droplets className="w-3.5 h-3.5" /> Water {sup.water}
+              </span>
+              <span className="flex items-center gap-1 text-red-300">
+                <HeartPulse className="w-3.5 h-3.5" /> Med {sup.medkit}
+              </span>
+              <span className="flex items-center gap-1 text-lime-300">
+                <Radiation className="w-3.5 h-3.5" /> Rad-Away {sup.radAway}
+              </span>
+              <span className="flex items-center gap-1 text-yellow-300">
+                <Flame className="w-3.5 h-3.5" /> Fuel {sup.fuel}
+              </span>
+              <span className="flex items-center gap-1 text-slate-300">
+                <Wrench className="w-3.5 h-3.5" /> Scrap {sup.scrap}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Navigation tabs + quick actions */}
+        <div className="px-3 sm:px-5 py-2.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 bg-[#14171A]">
+          <div className="flex items-center gap-1 p-1 bg-[#111315] rounded-lg border border-white/10">
+            <button
+              type="button"
+              onClick={() => setTab('SURVIVORS')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition whitespace-nowrap ${
+                tab === 'SURVIVORS'
+                  ? 'bg-amber-500 text-[#111315]'
+                  : 'text-[#9CA3AF] hover:text-[#E2DDD5]'
+              }`}
+            >
+              Survivors ({inBunker.length}/{world.survivors.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('GEAR')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition whitespace-nowrap ${
+                tab === 'GEAR'
+                  ? 'bg-amber-500 text-[#111315]'
+                  : 'text-[#9CA3AF] hover:text-[#E2DDD5]'
+              }`}
+            >
+              Workshop & Gear
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {tab === 'SURVIVORS' && inBunker.length > 0 && (
+              <button
+                type="button"
+                onClick={onAutoCare}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30 text-xs font-semibold transition whitespace-nowrap"
+              >
+                Auto-Care Survivors
+              </button>
+            )}
+            <span className="hidden sm:inline text-xs font-mono-tabular text-[#9CA3AF]">
+              Overnight cost: {inBunker.length} Food · {inBunker.length} Water ·{' '}
+              {fuelNeeded} Fuel
+            </span>
+          </div>
+        </div>
+
+        {/* Scrollable body */}
+        <div className="flex-1 custom-scroll p-3 sm:p-5 space-y-4">
+          {tab === 'SURVIVORS' ? (
+            <>
+              {inBunker.length === 0 ? (
+                <div className="border border-white/10 rounded-xl p-5 text-center bg-[#14171A]">
+                  <p className="text-sm font-semibold text-[#E2DDD5]">
+                    No survivors inside Shelter 04 yet
+                  </p>
+                  <p className="text-xs text-[#9CA3AF] mt-1">
+                    Head east into the ruined town, locate stranded townsfolk, and lead them back through the bunker hatch.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {inBunker.map((s) => (
+                    <div
+                      key={s.id}
+                      className="bg-[#14171A] border border-white/10 rounded-xl p-3 flex flex-col gap-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className="w-3 h-7 rounded-sm shrink-0"
+                            style={{backgroundColor: s.coatColor}}
+                          />
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-[#F3EFE6] truncate">
+                              {s.name}
+                            </p>
+                            <p className="text-xs text-[#9CA3AF] truncate">
+                              {s.role} · {renderConditionLabel(s)}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="font-mono-tabular text-xs font-semibold text-emerald-400 shrink-0">
+                          HP {s.health}%
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 text-[11px] font-mono-tabular text-[#D6CFC2]">
+                        <div>
+                          <div className="flex justify-between mb-0.5">
+                            <span>Food</span>
+                            <span>{s.hunger}%</span>
+                          </div>
+                          <div className="h-1.5 bg-white/10 rounded-sm overflow-hidden">
+                            <div
+                              className="h-full bg-amber-500"
+                              style={{width: `${s.hunger}%`}}
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <div className="flex justify-between mb-0.5">
+                            <span>Water</span>
+                            <span>{s.thirst}%</span>
+                          </div>
+                          <div className="h-1.5 bg-white/10 rounded-sm overflow-hidden">
+                            <div
+                              className="h-full bg-teal-400"
+                              style={{width: `${s.thirst}%`}}
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <div className="flex justify-between mb-0.5">
+                            <span>Rad</span>
+                            <span>{s.radiation}%</span>
+                          </div>
+                          <div className="h-1.5 bg-white/10 rounded-sm overflow-hidden">
+                            <div
+                              className="h-full bg-lime-500"
+                              style={{width: `${s.radiation}%`}}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-4 gap-1.5">
+                        <button
+                          type="button"
+                          disabled={sup.food <= 0 || s.hunger >= 100}
+                          onClick={() => onFeed(s.id)}
+                          className="min-h-[36px] rounded-lg bg-white/5 hover:bg-amber-500/20 disabled:opacity-35 text-[11px] font-semibold text-amber-300 transition"
+                        >
+                          Feed
+                        </button>
+                        <button
+                          type="button"
+                          disabled={sup.water <= 0 || s.thirst >= 100}
+                          onClick={() => onHydrate(s.id)}
+                          className="min-h-[36px] rounded-lg bg-white/5 hover:bg-teal-500/20 disabled:opacity-35 text-[11px] font-semibold text-teal-300 transition"
+                        >
+                          Water
+                        </button>
+                        <button
+                          type="button"
+                          disabled={sup.medkit <= 0 || s.health >= 100}
+                          onClick={() => onHeal(s.id)}
+                          className="min-h-[36px] rounded-lg bg-white/5 hover:bg-red-500/20 disabled:opacity-35 text-[11px] font-semibold text-red-300 transition"
+                        >
+                          Treat
+                        </button>
+                        <button
+                          type="button"
+                          disabled={sup.radAway <= 0 || s.radiation <= 0}
+                          onClick={() => onDetox(s.id)}
+                          className="min-h-[36px] rounded-lg bg-white/5 hover:bg-lime-500/20 disabled:opacity-35 text-[11px] font-semibold text-lime-300 transition"
+                        >
+                          Detox
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {missing.length > 0 && (
+                <div className="pt-2">
+                  <p className="text-xs font-semibold text-[#9CA3AF] mb-2">
+                    Still Missing in Town ({missing.length})
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+                    {missing.map((m) => (
+                      <div
+                        key={m.id}
+                        className="bg-[#111315] border border-white/10 rounded-lg px-2.5 py-2 text-xs"
+                      >
+                        <p className="font-semibold text-[#D6CFC2] truncate">{m.name}</p>
+                        <p className="text-[11px] text-[#9CA3AF] truncate">{m.district}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {upgradeItems.map((u) => {
+                const maxed = u.level >= 3;
+                const cost = getUpgradeCost(u.level);
+                const canAfford =
+                  !maxed && sup.scrap >= cost.scrap && sup.fuel >= cost.fuel;
+                return (
+                  <div
+                    key={u.key}
+                    className="bg-[#14171A] border border-white/10 rounded-xl p-3.5 flex flex-col justify-between gap-3"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-[#F3EFE6]">
+                          {u.name}
+                        </h3>
+                        <span className="font-mono-tabular text-xs text-amber-400">
+                          Lv {u.level}/3
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#9CA3AF] mt-1">{u.desc}</p>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-tabular text-xs text-[#D6CFC2]">
+                        {maxed
+                          ? 'Maximum Level'
+                          : `Cost: ${cost.scrap} Scrap · ${cost.fuel} Fuel`}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!canAfford}
+                        onClick={() => onUpgrade(u.key)}
+                        className="min-h-[38px] px-3.5 rounded-lg bg-amber-500 text-[#111315] hover:bg-amber-400 disabled:bg-white/10 disabled:text-white/35 text-xs font-semibold transition whitespace-nowrap"
+                      >
+                        {maxed ? 'Maxed' : 'Upgrade'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Footer actions */}
+        <div className="px-3 sm:px-5 py-3 border-t border-white/10 bg-[#14171A] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs text-[#9CA3AF]">
+            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>
+              Your HP is {Math.ceil(world.player.hp)}/{world.player.maxHp}. Next Day heals you & refreshes town crates.
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2.5 ml-auto">
+            <button
+              type="button"
+              onClick={onExitBunker}
+              className="min-h-[42px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] text-xs font-semibold transition whitespace-nowrap"
+            >
+              {world.scene === 'BUNKER_INTERIOR' ? 'Back Inside Bunker' : 'Return to Town'}
+            </button>
+            <button
+              type="button"
+              onClick={onStartNextDay}
+              className="min-h-[42px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] text-xs font-bold transition whitespace-nowrap"
+            >
+              Rest & Start Day {world.day + 1}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

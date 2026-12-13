@@ -1,0 +1,186 @@
+import {useRef, useState} from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Cross,
+  DoorOpen,
+  Hammer,
+} from 'lucide-react';
+
+interface TouchControlsProps {
+  interactionLabel: string | null;
+  canFieldMed: boolean;
+  showAttack: boolean;
+  onMoveChange: (dir: -1 | 0 | 1) => void;
+  onJumpChange: (pressed: boolean) => void;
+  onAttack: () => void;
+  onInteract: () => void;
+  onFieldMed: () => void;
+}
+
+export function TouchControls({
+  interactionLabel,
+  canFieldMed,
+  showAttack,
+  onMoveChange,
+  onJumpChange,
+  onAttack,
+  onInteract,
+  onFieldMed,
+}: TouchControlsProps) {
+  const padRef = useRef<HTMLDivElement | null>(null);
+  const movePointerId = useRef<number | null>(null);
+  const jumpPointerId = useRef<number | null>(null);
+
+  const [activeDir, setActiveDir] = useState<-1 | 0 | 1>(0);
+  const [jumpActive, setJumpActive] = useState(false);
+
+  const updateDirectionFromClientX = (clientX: number) => {
+    const el = padRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const rel = (clientX - rect.left) / rect.width;
+    const dir: -1 | 0 | 1 = rel < 0.45 ? -1 : rel > 0.55 ? 1 : 0;
+    setActiveDir(dir);
+    onMoveChange(dir);
+  };
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 safe-controls-padding flex items-end justify-between select-none game-surface">
+      {/* Left thumb zone: Continuous slide Left/Right rocker */}
+      <div
+        ref={padRef}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          movePointerId.current = e.pointerId;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          updateDirectionFromClientX(e.clientX);
+        }}
+        onPointerMove={(e) => {
+          if (movePointerId.current !== e.pointerId) return;
+          updateDirectionFromClientX(e.clientX);
+        }}
+        onPointerUp={(e) => {
+          if (movePointerId.current !== e.pointerId) return;
+          movePointerId.current = null;
+          setActiveDir(0);
+          onMoveChange(0);
+        }}
+        onPointerCancel={(e) => {
+          if (movePointerId.current !== e.pointerId) return;
+          movePointerId.current = null;
+          setActiveDir(0);
+          onMoveChange(0);
+        }}
+        className="pointer-events-auto flex items-center gap-1.5 bg-[#111315]/55 backdrop-blur-md border border-white/15 rounded-2xl p-1.5 shadow-xl"
+        aria-label="Movement controls"
+      >
+        <div
+          className={`w-[64px] h-[58px] rounded-xl flex items-center justify-center transition-colors ${
+            activeDir === -1
+              ? 'bg-amber-500/85 text-[#111315]'
+              : 'bg-white/10 text-[#E2DDD5]'
+          }`}
+        >
+          <ArrowLeft className="w-7 h-7" />
+        </div>
+        <div
+          className={`w-[64px] h-[58px] rounded-xl flex items-center justify-center transition-colors ${
+            activeDir === 1
+              ? 'bg-amber-500/85 text-[#111315]'
+              : 'bg-white/10 text-[#E2DDD5]'
+          }`}
+        >
+          <ArrowRight className="w-7 h-7" />
+        </div>
+      </div>
+
+      {/* Right thumb zone: Action buttons */}
+      <div className="pointer-events-auto flex items-end gap-3">
+        <div className="flex flex-col items-center gap-2.5">
+          {canFieldMed && (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onFieldMed();
+              }}
+              aria-label="Use Medical Supply"
+              className="w-12 h-12 rounded-2xl bg-red-600/80 active:bg-red-500 border border-red-300/40 text-white flex items-center justify-center shadow-lg active:scale-95 transition"
+            >
+              <Cross className="w-5 h-5" />
+            </button>
+          )}
+
+          {showAttack && (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onAttack();
+              }}
+              aria-label="Strike with crowbar"
+              className="w-14 h-14 rounded-2xl bg-[#111315]/70 active:bg-amber-500/85 active:text-[#111315] backdrop-blur-md border border-white/20 text-[#E2DDD5] flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
+            >
+              <Hammer className="w-5 h-5" />
+              <span className="text-[10px] font-semibold mt-0.5">Hit</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-col items-center gap-2.5">
+          {interactionLabel && (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onInteract();
+              }}
+              aria-label={interactionLabel}
+              className="min-w-[68px] max-w-[120px] px-2.5 h-12 rounded-2xl bg-amber-500 active:bg-amber-400 text-[#111315] font-bold text-xs flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
+            >
+              <DoorOpen className="w-4 h-4 shrink-0" />
+              <span className="text-[10px] leading-tight truncate max-w-full">
+                {interactionLabel}
+              </span>
+            </button>
+          )}
+
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label="Jump"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              jumpPointerId.current = e.pointerId;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              setJumpActive(true);
+              onJumpChange(true);
+            }}
+            onPointerUp={(e) => {
+              if (jumpPointerId.current !== e.pointerId) return;
+              jumpPointerId.current = null;
+              setJumpActive(false);
+              onJumpChange(false);
+            }}
+            onPointerCancel={(e) => {
+              if (jumpPointerId.current !== e.pointerId) return;
+              jumpPointerId.current = null;
+              setJumpActive(false);
+              onJumpChange(false);
+            }}
+            className={`w-[72px] h-[72px] rounded-2xl backdrop-blur-md border-2 flex flex-col items-center justify-center shadow-xl transition-colors ${
+              jumpActive
+                ? 'bg-amber-500 border-amber-300 text-[#111315]'
+                : 'bg-[#111315]/70 border-amber-500/60 text-[#F3EFE6]'
+            }`}
+          >
+            <ArrowUp className="w-7 h-7" />
+            <span className="text-[11px] font-bold">Jump</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

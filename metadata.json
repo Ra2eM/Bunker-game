@@ -1,0 +1,6 @@
+{
+  "name": "Ashfall Bunker",
+  "description": "A post-nuclear landscape survival platformer with iPhone touch support. Scavenge a dying town for food, medicine, and fuel while rescuing stranded survivors back to your underground bunker.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
