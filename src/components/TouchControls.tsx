@@ -142,54 +142,58 @@ export function TouchControls({
         </div>
       </div>
 
-      {/* Right thumb zone: Action buttons */}
-      <div className="pointer-events-auto flex items-end gap-2.5">
-        <div className="flex flex-col items-center gap-2">
-          {canPowerBank && (
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                onPowerBank();
-              }}
-              aria-label="Stream Power Bank into Suit"
-              className="w-12 h-11 rounded-xl bg-sky-600/85 active:bg-sky-500 border border-sky-300/45 text-white flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
-            >
-              <PlugZap className="w-4 h-4" />
-              <span className="text-[9px] font-bold">Bank</span>
-            </button>
-          )}
+      {/* Right thumb zone: Compact multi-column action buttons */}
+      <div className="pointer-events-auto flex items-end gap-2">
+        {(canPowerBank || canFieldMed) && (
+          <div className="flex flex-col items-center gap-1.5">
+            {canPowerBank && (
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onPowerBank();
+                }}
+                aria-label="Stream Power Bank into Suit"
+                className="w-11 h-11 rounded-xl bg-sky-600/85 active:bg-sky-500 border border-sky-300/45 text-white flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
+              >
+                <PlugZap className="w-4 h-4" />
+                <span className="text-[9px] font-bold">Bank</span>
+              </button>
+            )}
 
-          {canFieldMed && (
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                onFieldMed();
-              }}
-              aria-label="Use Food or Medical Supply"
-              className="w-12 h-12 rounded-2xl bg-red-600/85 active:bg-red-500 border border-red-300/40 text-white flex items-center justify-center shadow-lg active:scale-95 transition"
-            >
-              <Cross className="w-5 h-5" />
-            </button>
-          )}
+            {canFieldMed && (
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onFieldMed();
+                }}
+                aria-label="Use Food or Medical Supply"
+                className="w-11 h-11 rounded-xl bg-red-600/85 active:bg-red-500 border border-red-300/40 text-white flex items-center justify-center shadow-lg active:scale-95 transition"
+              >
+                <Cross className="w-5 h-5" />
+              </button>
+            )}
+          </div>
+        )}
 
-          {showAttack && ownedWeaponCount > 1 && (
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                onCycleWeapon();
-              }}
-              aria-label="Switch Weapon"
-              className="w-12 h-11 rounded-xl bg-[#111315]/75 border border-white/20 text-[#E2DDD5] flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
-            >
-              <Crosshair className="w-4 h-4 text-amber-400" />
-              <span className="text-[9px] font-semibold">Swap</span>
-            </button>
-          )}
+        {showAttack && (
+          <div className="flex flex-col items-center gap-1.5">
+            {ownedWeaponCount > 1 && (
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onCycleWeapon();
+                }}
+                aria-label="Switch Weapon"
+                className="w-12 h-10 rounded-xl bg-[#111315]/75 border border-white/20 text-[#E2DDD5] flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
+              >
+                <Crosshair className="w-3.5 h-3.5 text-amber-400" />
+                <span className="text-[9px] font-semibold">Swap</span>
+              </button>
+            )}
 
-          {showAttack && (
             <button
               type="button"
               onPointerDown={(e) => {
@@ -208,10 +212,10 @@ export function TouchControls({
                 {weapon.kind === 'RANGED' ? `Fire (${ammo})` : 'Hit'}
               </span>
             </button>
-          )}
-        </div>
+          </div>
+        )}
 
-        <div className="flex flex-col items-center gap-2.5">
+        <div className="flex flex-col items-end gap-1.5">
           {interactionLabel && (
             <button
               type="button"
@@ -220,7 +224,7 @@ export function TouchControls({
                 onInteract();
               }}
               aria-label={interactionLabel}
-              className="min-w-[68px] max-w-[128px] px-2.5 h-12 rounded-2xl bg-amber-500 active:bg-amber-400 text-[#111315] font-bold text-xs flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
+              className="min-w-[68px] max-w-[136px] px-2.5 h-11 rounded-2xl bg-amber-500 active:bg-amber-400 text-[#111315] font-bold text-xs flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
             >
               <DoorOpen className="w-4 h-4 shrink-0" />
               <span className="text-[10px] leading-tight truncate max-w-full">
@@ -252,13 +256,13 @@ export function TouchControls({
               setJumpActive(false);
               onJumpChange(false);
             }}
-            className={`w-[72px] h-[72px] rounded-2xl backdrop-blur-md border-2 flex flex-col items-center justify-center shadow-xl transition-colors ${
+            className={`w-[68px] h-[68px] rounded-2xl backdrop-blur-md border-2 flex flex-col items-center justify-center shadow-xl transition-colors ${
               jumpActive
                 ? 'bg-amber-500 border-amber-300 text-[#111315]'
                 : 'bg-[#111315]/70 border-amber-500/60 text-[#F3EFE6]'
             }`}
           >
-            <ArrowUp className="w-7 h-7" />
+            <ArrowUp className="w-6 h-6" />
             <span className="text-[11px] font-bold">Jump</span>
           </div>
         </div>

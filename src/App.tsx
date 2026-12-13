@@ -1224,6 +1224,7 @@ export default function App() {
                 hud={hud}
                 muted={muted}
                 isFullscreen={isFullscreen}
+                showTouchControls={showTouchControls}
                 onToggleMute={() => {
                   const next = !muted;
                   setMuted(next);
