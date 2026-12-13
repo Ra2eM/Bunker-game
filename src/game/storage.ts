@@ -1,6 +1,6 @@
 import {WorldState} from './types';
 
-const STORAGE_KEY = 'ashfall_bunker_save_v2';
+const STORAGE_KEY = 'ashfall_bunker_save_v3';
 
 export interface SaveSummary {
   bestDay: number;
@@ -10,7 +10,7 @@ export interface SaveSummary {
 
 export interface ExportedSaveFile {
   app: 'Ashfall Bunker';
-  version: 2;
+  version: 3;
   exportedAt: string;
   day: number;
   rescuedCount: number;
@@ -42,7 +42,16 @@ export function loadSavedWorld(): WorldState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const w = parsed?.world as WorldState | undefined;
-    if (!w || !w.bunkers || !w.shops || !w.interior) return null;
+    if (
+      !w ||
+      !w.bunkers ||
+      !w.shops ||
+      !w.interior ||
+      !Array.isArray(w.containers) ||
+      typeof w.player?.suitCharge !== 'number'
+    ) {
+      return null;
+    }
     return w;
   } catch {
     return null;
@@ -86,7 +95,7 @@ export function exportSaveToFile(world: WorldState): string {
   ).length;
   const payload: ExportedSaveFile = {
     app: 'Ashfall Bunker',
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     day: world.day,
     rescuedCount,
@@ -125,10 +134,12 @@ export function parseAndValidateSaveFile(
       !candidate.player ||
       typeof candidate.player.x !== 'number' ||
       typeof candidate.player.hp !== 'number' ||
+      typeof candidate.player.suitCharge !== 'number' ||
       !Array.isArray(candidate.survivors) ||
       !Array.isArray(candidate.platforms) ||
       !Array.isArray(candidate.bunkers) ||
       !Array.isArray(candidate.shops) ||
+      !Array.isArray(candidate.containers) ||
       !candidate.bunkerSupplies ||
       !candidate.backpack ||
       !candidate.upgrades ||
@@ -137,7 +148,7 @@ export function parseAndValidateSaveFile(
       return {
         ok: false,
         error:
-          'This file is not a valid Ashfall Bunker save (missing required game data).',
+          'This file is not a valid Ashfall Bunker v3 save (missing required game data).',
       };
     }
 
@@ -147,7 +158,9 @@ export function parseAndValidateSaveFile(
       floatingTexts: Array.isArray(candidate.floatingTexts)
         ? candidate.floatingTexts
         : [],
-      trail: Array.isArray(candidate.trail) ? candidate.trail : [],
+      projectiles: Array.isArray(candidate.projectiles)
+        ? candidate.projectiles
+        : [],
       lastMessage: 'Save file loaded successfully.',
       lastMessageTimer: 4,
       causeOfDeath: null,
@@ -155,6 +168,9 @@ export function parseAndValidateSaveFile(
 
     return {ok: true, world: hydrated};
   } catch {
-    return {ok: false, error: 'Could not read save file. Please choose a valid .json save.'};
+    return {
+      ok: false,
+      error: 'Could not read save file. Please choose a valid .json save.',
+    };
   }
 }

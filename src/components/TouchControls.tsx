@@ -4,17 +4,27 @@ import {
   ArrowRight,
   ArrowUp,
   Cross,
+  Crosshair,
   DoorOpen,
   Hammer,
+  Zap,
 } from 'lucide-react';
+import {WEAPONS} from '../game/items';
+import {WeaponId} from '../game/types';
 
 interface TouchControlsProps {
   interactionLabel: string | null;
   canFieldMed: boolean;
   showAttack: boolean;
+  equippedWeapon: WeaponId;
+  ownedWeaponCount: number;
+  ammo: number;
+  isRunning: boolean;
+  onSprintToggle: () => void;
   onMoveChange: (dir: -1 | 0 | 1) => void;
   onJumpChange: (pressed: boolean) => void;
   onAttack: () => void;
+  onCycleWeapon: () => void;
   onInteract: () => void;
   onFieldMed: () => void;
 }
@@ -23,9 +33,15 @@ export function TouchControls({
   interactionLabel,
   canFieldMed,
   showAttack,
+  equippedWeapon,
+  ownedWeaponCount,
+  ammo,
+  isRunning,
+  onSprintToggle,
   onMoveChange,
   onJumpChange,
   onAttack,
+  onCycleWeapon,
   onInteract,
   onFieldMed,
 }: TouchControlsProps) {
@@ -35,6 +51,8 @@ export function TouchControls({
 
   const [activeDir, setActiveDir] = useState<-1 | 0 | 1>(0);
   const [jumpActive, setJumpActive] = useState(false);
+
+  const weapon = WEAPONS[equippedWeapon];
 
   const updateDirectionFromClientX = (clientX: number) => {
     const el = padRef.current;
@@ -48,57 +66,76 @@ export function TouchControls({
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 safe-controls-padding flex items-end justify-between select-none game-surface">
-      {/* Left thumb zone: Continuous slide Left/Right rocker */}
-      <div
-        ref={padRef}
-        onPointerDown={(e) => {
-          e.preventDefault();
-          movePointerId.current = e.pointerId;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          updateDirectionFromClientX(e.clientX);
-        }}
-        onPointerMove={(e) => {
-          if (movePointerId.current !== e.pointerId) return;
-          updateDirectionFromClientX(e.clientX);
-        }}
-        onPointerUp={(e) => {
-          if (movePointerId.current !== e.pointerId) return;
-          movePointerId.current = null;
-          setActiveDir(0);
-          onMoveChange(0);
-        }}
-        onPointerCancel={(e) => {
-          if (movePointerId.current !== e.pointerId) return;
-          movePointerId.current = null;
-          setActiveDir(0);
-          onMoveChange(0);
-        }}
-        className="pointer-events-auto flex items-center gap-1.5 bg-[#111315]/55 backdrop-blur-md border border-white/15 rounded-2xl p-1.5 shadow-xl"
-        aria-label="Movement controls"
-      >
-        <div
-          className={`w-[64px] h-[58px] rounded-xl flex items-center justify-center transition-colors ${
-            activeDir === -1
-              ? 'bg-amber-500/85 text-[#111315]'
-              : 'bg-white/10 text-[#E2DDD5]'
+      {/* Left thumb zone: Run Toggle + Slide Left/Right rocker */}
+      <div className="flex flex-col items-start gap-2">
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            onSprintToggle();
+          }}
+          aria-label="Toggle Run"
+          className={`pointer-events-auto min-h-[42px] px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 shadow-lg active:scale-95 transition ${
+            isRunning
+              ? 'bg-sky-400 border-sky-200 text-[#111315]'
+              : 'bg-[#111315]/70 border-white/20 text-[#E2DDD5]'
           }`}
         >
-          <ArrowLeft className="w-7 h-7" />
-        </div>
+          <Zap className="w-4 h-4 shrink-0" />
+          <span>{isRunning ? 'Run: ON' : 'Run'}</span>
+        </button>
+
         <div
-          className={`w-[64px] h-[58px] rounded-xl flex items-center justify-center transition-colors ${
-            activeDir === 1
-              ? 'bg-amber-500/85 text-[#111315]'
-              : 'bg-white/10 text-[#E2DDD5]'
-          }`}
+          ref={padRef}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            movePointerId.current = e.pointerId;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            updateDirectionFromClientX(e.clientX);
+          }}
+          onPointerMove={(e) => {
+            if (movePointerId.current !== e.pointerId) return;
+            updateDirectionFromClientX(e.clientX);
+          }}
+          onPointerUp={(e) => {
+            if (movePointerId.current !== e.pointerId) return;
+            movePointerId.current = null;
+            setActiveDir(0);
+            onMoveChange(0);
+          }}
+          onPointerCancel={(e) => {
+            if (movePointerId.current !== e.pointerId) return;
+            movePointerId.current = null;
+            setActiveDir(0);
+            onMoveChange(0);
+          }}
+          className="pointer-events-auto flex items-center gap-1.5 bg-[#111315]/60 backdrop-blur-md border border-white/15 rounded-2xl p-1.5 shadow-xl"
+          aria-label="Movement controls"
         >
-          <ArrowRight className="w-7 h-7" />
+          <div
+            className={`w-[64px] h-[58px] rounded-xl flex items-center justify-center transition-colors ${
+              activeDir === -1
+                ? 'bg-amber-500/85 text-[#111315]'
+                : 'bg-white/10 text-[#E2DDD5]'
+            }`}
+          >
+            <ArrowLeft className="w-7 h-7" />
+          </div>
+          <div
+            className={`w-[64px] h-[58px] rounded-xl flex items-center justify-center transition-colors ${
+              activeDir === 1
+                ? 'bg-amber-500/85 text-[#111315]'
+                : 'bg-white/10 text-[#E2DDD5]'
+            }`}
+          >
+            <ArrowRight className="w-7 h-7" />
+          </div>
         </div>
       </div>
 
       {/* Right thumb zone: Action buttons */}
-      <div className="pointer-events-auto flex items-end gap-3">
-        <div className="flex flex-col items-center gap-2.5">
+      <div className="pointer-events-auto flex items-end gap-2.5">
+        <div className="flex flex-col items-center gap-2">
           {canFieldMed && (
             <button
               type="button"
@@ -106,10 +143,25 @@ export function TouchControls({
                 e.preventDefault();
                 onFieldMed();
               }}
-              aria-label="Use Medical Supply"
-              className="w-12 h-12 rounded-2xl bg-red-600/80 active:bg-red-500 border border-red-300/40 text-white flex items-center justify-center shadow-lg active:scale-95 transition"
+              aria-label="Use Food or Medical Supply"
+              className="w-12 h-12 rounded-2xl bg-red-600/85 active:bg-red-500 border border-red-300/40 text-white flex items-center justify-center shadow-lg active:scale-95 transition"
             >
               <Cross className="w-5 h-5" />
+            </button>
+          )}
+
+          {showAttack && ownedWeaponCount > 1 && (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onCycleWeapon();
+              }}
+              aria-label="Switch Weapon"
+              className="w-12 h-11 rounded-xl bg-[#111315]/75 border border-white/20 text-[#E2DDD5] flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
+            >
+              <Crosshair className="w-4 h-4 text-amber-400" />
+              <span className="text-[9px] font-semibold">Swap</span>
             </button>
           )}
 
@@ -120,11 +172,17 @@ export function TouchControls({
                 e.preventDefault();
                 onAttack();
               }}
-              aria-label="Strike with crowbar"
-              className="w-14 h-14 rounded-2xl bg-[#111315]/70 active:bg-amber-500/85 active:text-[#111315] backdrop-blur-md border border-white/20 text-[#E2DDD5] flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
+              aria-label={weapon.kind === 'RANGED' ? 'Fire weapon' : 'Strike'}
+              className="w-14 h-14 rounded-2xl bg-[#111315]/75 active:bg-amber-500/85 active:text-[#111315] backdrop-blur-md border border-white/20 text-[#E2DDD5] flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
             >
-              <Hammer className="w-5 h-5" />
-              <span className="text-[10px] font-semibold mt-0.5">Hit</span>
+              {weapon.kind === 'RANGED' ? (
+                <Crosshair className="w-5 h-5" />
+              ) : (
+                <Hammer className="w-5 h-5" />
+              )}
+              <span className="text-[10px] font-semibold mt-0.5">
+                {weapon.kind === 'RANGED' ? `Fire (${ammo})` : 'Hit'}
+              </span>
             </button>
           )}
         </div>
@@ -138,7 +196,7 @@ export function TouchControls({
                 onInteract();
               }}
               aria-label={interactionLabel}
-              className="min-w-[68px] max-w-[120px] px-2.5 h-12 rounded-2xl bg-amber-500 active:bg-amber-400 text-[#111315] font-bold text-xs flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
+              className="min-w-[68px] max-w-[128px] px-2.5 h-12 rounded-2xl bg-amber-500 active:bg-amber-400 text-[#111315] font-bold text-xs flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
             >
               <DoorOpen className="w-4 h-4 shrink-0" />
               <span className="text-[10px] leading-tight truncate max-w-full">

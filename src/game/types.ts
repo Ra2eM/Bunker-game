@@ -6,12 +6,30 @@ export type GameScreen =
   | 'BACKPACK'
   | 'SHOP'
   | 'BUILD_BUNKER'
+  | 'WARDROBE'
   | 'VICTORY'
   | 'GAME_OVER';
 
 export type SceneMode = 'TOWN' | 'BUNKER_INTERIOR' | 'SHOP_INTERIOR';
 
 export type ShopId = 'GROCER' | 'PHARMACY' | 'HARDWARE';
+
+export type Rarity = 'COMMON' | 'UNCOMMON' | 'RARE' | 'EPIC';
+
+export type WeaponId =
+  | 'CROWBAR'
+  | 'BASEBALL_BAT'
+  | 'MACHETE'
+  | 'PISTOL'
+  | 'SHOTGUN'
+  | 'RIFLE';
+
+export type OutfitId =
+  | 'SCAVENGER_COAT'
+  | 'HAZMAT_SUIT'
+  | 'RIOT_ARMOR'
+  | 'RUNNER_PARKA'
+  | 'EXO_SUIT';
 
 export type SupplyKind =
   | 'FOOD'
@@ -60,7 +78,7 @@ export interface Platform {
   y: number;
   w: number;
   h: number;
-  kind: 'GROUND' | 'CONCRETE' | 'ONE_WAY' | 'ROOF' | 'CRUMBLE' | 'VEHICLE';
+  kind: 'GROUND' | 'CONCRETE' | 'ONE_WAY' | 'ROOF' | 'CRUMBLE' | 'VEHICLE' | 'TUNNEL';
   label?: string;
   crumbleTimer?: number;
   crumbled?: boolean;
@@ -79,12 +97,26 @@ export interface WorldProp {
     | 'CAR_WRECK'
     | 'BUS_WRECK'
     | 'TOWER'
-    | 'BUNKER_DOOR'
     | 'CRANE'
-    | 'TREE_DEAD';
+    | 'SUBWAY_SIGN';
   title?: string;
   color?: string;
   windows?: boolean;
+}
+
+export interface LootContainer {
+  id: string;
+  x: number;
+  y: number;
+  kind: 'LOCKER' | 'SAFE' | 'MED_CABINET' | 'FRIDGE' | 'TOOL_CHEST';
+  rarity: Rarity;
+  searched: boolean;
+  rewardSupply: SupplyKind;
+  rewardAmount: number;
+  rewardCaps: number;
+  rewardAmmo?: number;
+  rewardWeapon?: WeaponId;
+  rewardOutfit?: OutfitId;
 }
 
 export interface SupplyNode {
@@ -93,6 +125,7 @@ export interface SupplyNode {
   y: number;
   kind: SupplyKind;
   amount: number;
+  rarity: Rarity;
   collected: boolean;
   bobOffset: number;
 }
@@ -103,7 +136,14 @@ export interface Hazard {
   y: number;
   w: number;
   h: number;
-  kind: 'RAD_POOL' | 'STEAM_VENT' | 'FERAL_HOUND' | 'ASH_STALKER';
+  kind:
+    | 'RAD_POOL'
+    | 'STEAM_VENT'
+    | 'FERAL_HOUND'
+    | 'ASH_STALKER'
+    | 'SPITTER_MUTANT'
+    | 'RAIDER_BRUTE'
+    | 'TUNNEL_CRAWLER';
   minX?: number;
   maxX?: number;
   vx?: number;
@@ -113,6 +153,20 @@ export interface Hazard {
   facing?: 1 | -1;
   cycleOffset?: number;
   active?: boolean;
+  shootCooldown?: number;
+}
+
+export interface Projectile {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  damage: number;
+  life: number;
+  fromPlayer: boolean;
+  color: string;
+  radius: number;
+  pierce?: boolean;
 }
 
 export type SurvivorStatus = 'STRANDED' | 'FOLLOWING' | 'IN_BUNKER';
@@ -121,6 +175,7 @@ export interface Survivor {
   id: string;
   name: string;
   role: string;
+  perkDesc: string;
   district: string;
   x: number;
   y: number;
@@ -133,12 +188,10 @@ export interface Survivor {
   status: SurvivorStatus;
   coatColor: string;
   dialogue: string;
-  // Bunker condition (0-100)
   health: number;
-  hunger: number; // 100 = full, 0 = starving
-  thirst: number; // 100 = hydrated, 0 = dehydrated
-  radiation: number; // 0 = clean, 100 = critical
-  // Interior walking AI
+  hunger: number;
+  thirst: number;
+  radiation: number;
   homeBunkerId?: string;
   interiorX?: number;
   interiorY?: number;
@@ -147,6 +200,15 @@ export interface Survivor {
   interiorFacing?: 1 | -1;
   interiorSpeech?: string | null;
   interiorSpeechTimer?: number;
+  helpedToday?: boolean;
+}
+
+export interface BunkerCrisis {
+  kind: 'GENERATOR' | 'SCRUBBER' | 'PURIFIER';
+  title: string;
+  desc: string;
+  scrapCost: number;
+  fuelCost: number;
 }
 
 export interface Player {
@@ -163,20 +225,28 @@ export interface Player {
   jumpsLeft: number;
   hp: number;
   maxHp: number;
-  radiation: number; // 0 to 100
+  hunger: number; // 0 to 100
   stamina: number; // 0 to 100
+  radiation: number; // 0 to 100
+  suitCharge: number; // 0 to 100
+  ammo: number;
+  equippedWeapon: WeaponId;
+  ownedWeapons: WeaponId[];
+  equippedOutfit: OutfitId;
+  ownedOutfits: OutfitId[];
   invulnTimer: number;
   attackTimer: number;
   attackCooldown: number;
   animTime: number;
   nearBunker: boolean;
+  isSprinting: boolean;
 }
 
 export interface Upgrades {
-  bootsLevel: number; // 0-3 (jump height & double jump)
-  maskLevel: number; // 0-3 (radiation resistance)
-  packLevel: number; // 0-3 (max escort & carry)
-  crowbarLevel: number; // 0-3 (melee damage & reach)
+  bootsLevel: number;
+  maskLevel: number;
+  packLevel: number;
+  crowbarLevel: number;
 }
 
 export interface Particle {
@@ -201,16 +271,11 @@ export interface FloatingText {
   maxLife: number;
 }
 
-export interface TrailPoint {
-  x: number;
-  y: number;
-  jumped: boolean;
-}
-
 export interface InputState {
   left: boolean;
   right: boolean;
   jump: boolean;
+  sprint: boolean;
   jumpJustPressed: boolean;
   attackJustPressed: boolean;
   interactJustPressed: boolean;
@@ -220,8 +285,14 @@ export type TownInteraction =
   | {kind: 'ENTER_BUNKER'; bunkerId: string; label: string}
   | {kind: 'BUILD_BUNKER'; bunkerId: string; label: string}
   | {kind: 'ENTER_SHOP'; shopId: ShopId; label: string}
+  | {kind: 'SEARCH_CONTAINER'; containerId: string; label: string}
   | {kind: 'EXIT_INTERIOR'; label: string}
+  | {kind: 'SUIT_DOCK'; label: string}
+  | {kind: 'WARDROBE'; label: string}
+  | {kind: 'CAFETERIA'; label: string}
+  | {kind: 'MEDBAY'; label: string}
   | {kind: 'BUNKER_TERMINAL'; label: string}
+  | {kind: 'REPAIR_BUNKER'; label: string}
   | {kind: 'SHOP_COUNTER'; shopId: ShopId; label: string}
   | {kind: 'TALK_SURVIVOR'; survivorId: string; label: string};
 
@@ -242,7 +313,7 @@ export interface InteriorState {
 
 export interface WorldState {
   day: number;
-  dayTimeLeft: number; // seconds before fallout storm intensifies
+  dayTimeLeft: number;
   dayDuration: number;
   stormActive: boolean;
   worldWidth: number;
@@ -256,19 +327,21 @@ export interface WorldState {
   bunkers: BunkerSite[];
   shops: ShopDef[];
   interior: InteriorState;
+  crisis: BunkerCrisis | null;
   caps: number;
   player: Player;
   platforms: Platform[];
   props: WorldProp[];
+  containers: LootContainer[];
   supplies: SupplyNode[];
   hazards: Hazard[];
+  projectiles: Projectile[];
   survivors: Survivor[];
   bunkerSupplies: Supplies;
   backpack: Supplies;
   upgrades: Upgrades;
   particles: Particle[];
   floatingTexts: FloatingText[];
-  trail: TrailPoint[];
   lastMessage: string | null;
   lastMessageTimer: number;
   cameraX: number;
@@ -288,7 +361,15 @@ export interface HudSnapshot {
   stormActive: boolean;
   hp: number;
   maxHp: number;
+  hunger: number;
+  stamina: number;
   radiation: number;
+  suitCharge: number;
+  suitProtected: boolean;
+  equippedWeapon: WeaponId;
+  ownedWeapons: WeaponId[];
+  equippedOutfit: OutfitId;
+  ammo: number;
   caps: number;
   nearBunker: boolean;
   builtBunkersCount: number;
@@ -306,5 +387,6 @@ export interface HudSnapshot {
   lastMessage: string | null;
   nearestSurvivorDist: number | null;
   nearestSurvivorDir: -1 | 0 | 1;
+  crisis: BunkerCrisis | null;
   interaction: TownInteraction | null;
 }

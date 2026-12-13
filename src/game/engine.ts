@@ -4,8 +4,10 @@ import {
   renderInterior,
   stepInterior,
 } from './interiors';
+import {OUTFITS, RARITY_META, WEAPONS} from './items';
 import {sound} from './sound';
 import {
+  BunkerCrisis,
   HudSnapshot,
   InputState,
   Platform,
@@ -25,13 +27,14 @@ import {
   getMaxEscort,
   GROUND_Y,
   sumSupplies,
+  TUNNEL_FLOOR_Y,
 } from './world';
 
 export const VIRTUAL_HEIGHT = 540;
 
 const GRAVITY = 1480;
 const MAX_FALL = 700;
-const BASE_SPEED = 265;
+const BASE_SPEED = 240;
 const BASE_JUMP = 595;
 
 function aabb(
@@ -86,14 +89,24 @@ export function addFloatingText(
     vy: -38,
     text,
     color,
-    life: 1.3,
-    maxLife: 1.3,
+    life: 1.4,
+    maxLife: 1.4,
   });
 }
 
 export function setToast(world: WorldState, message: string, duration = 4.5) {
   world.lastMessage = message;
   world.lastMessageTimer = duration;
+}
+
+export function cycleWeapon(world: WorldState) {
+  const list = world.player.ownedWeapons;
+  if (list.length <= 1) return;
+  const idx = list.indexOf(world.player.equippedWeapon);
+  const next = list[(idx + 1) % list.length];
+  world.player.equippedWeapon = next;
+  sound.playPickup(false);
+  setToast(world, `Equipped ${WEAPONS[next].name}`, 2.2);
 }
 
 export function useFieldMed(world: WorldState): boolean {
@@ -105,21 +118,28 @@ export function useFieldMed(world: WorldState): boolean {
     addFloatingText(world, p.x + p.w / 2, p.y - 10, '-45 RAD', '#84CC16');
     return true;
   }
-  if (p.hp < p.maxHp) {
-    if (world.backpack.medkit > 0) {
-      world.backpack.medkit -= 1;
-      p.hp = Math.min(p.maxHp, p.hp + 45);
-      sound.playPickup(true);
-      addFloatingText(world, p.x + p.w / 2, p.y - 10, '+45 HP', '#34D399');
-      return true;
-    }
-    if (world.backpack.food > 0) {
-      world.backpack.food -= 1;
-      p.hp = Math.min(p.maxHp, p.hp + 20);
-      sound.playPickup(false);
-      addFloatingText(world, p.x + p.w / 2, p.y - 10, '+20 HP (Food)', '#E59838');
-      return true;
-    }
+  if (p.hunger < 65 && world.backpack.food > 0) {
+    world.backpack.food -= 1;
+    p.hunger = Math.min(100, p.hunger + 35);
+    p.hp = Math.min(p.maxHp, p.hp + 12);
+    sound.playPickup(false);
+    addFloatingText(world, p.x + p.w / 2, p.y - 10, '+35 Food · +12 HP', '#E59838');
+    return true;
+  }
+  if (p.hp < p.maxHp && world.backpack.medkit > 0) {
+    world.backpack.medkit -= 1;
+    p.hp = Math.min(p.maxHp, p.hp + 45);
+    sound.playPickup(true);
+    addFloatingText(world, p.x + p.w / 2, p.y - 10, '+45 HP', '#34D399');
+    return true;
+  }
+  if (p.hp < p.maxHp && world.backpack.food > 0) {
+    world.backpack.food -= 1;
+    p.hunger = Math.min(100, p.hunger + 30);
+    p.hp = Math.min(p.maxHp, p.hp + 20);
+    sound.playPickup(false);
+    addFloatingText(world, p.x + p.w / 2, p.y - 10, '+20 HP (Food)', '#E59838');
+    return true;
   }
   if (p.radiation >= 15 && world.backpack.radAway > 0) {
     world.backpack.radAway -= 1;
@@ -128,13 +148,42 @@ export function useFieldMed(world: WorldState): boolean {
     addFloatingText(world, p.x + p.w / 2, p.y - 10, '-45 RAD', '#84CC16');
     return true;
   }
-  setToast(world, 'No Medkits, Rad-Away, or Food in backpack!', 2.4);
+  setToast(world, 'No usable Food, Medkits, or Rad-Away in backpack!', 2.4);
   return false;
+}
+
+function maybeCreateCrisis(day: number): BunkerCrisis | null {
+  if (day < 2) return null;
+  if (day % 2 !== 0 && Math.random() > 0.55) return null;
+
+  const pool: BunkerCrisis[] = [
+    {
+      kind: 'GENERATOR',
+      title: 'Generator Fault',
+      desc: 'Main turbine stalled! Suit Charger disabled until repaired.',
+      scrapCost: 3,
+      fuelCost: 2,
+    },
+    {
+      kind: 'SCRUBBER',
+      title: 'Air Scrubber Leak',
+      desc: 'Filter seals ruptured! Radiation leaking inside bunker.',
+      scrapCost: 4,
+      fuelCost: 1,
+    },
+    {
+      kind: 'PURIFIER',
+      title: 'Water Pipe Burst',
+      desc: 'Purifier pressure failing! Water reserves draining overnight.',
+      scrapCost: 3,
+      fuelCost: 1,
+    },
+  ];
+  return pool[(day + Math.floor(Math.random() * 3)) % pool.length];
 }
 
 export function startNextDay(world: WorldState): {
   lostSurvivors: string[];
-  bunkerCollapsed: boolean;
 } {
   world.day += 1;
   world.dayTimeLeft = world.dayDuration;
@@ -143,37 +192,65 @@ export function startNextDay(world: WorldState): {
   const inBunker = world.survivors.filter((s) => s.status === 'IN_BUNKER');
   const lostSurvivors: string[] = [];
 
+  // Helpful NPC passive daily bonuses!
+  const noraIn = inBunker.some((s) => s.id === 'surv_3');
+  const priyaIn = inBunker.some((s) => s.id === 'surv_6');
+  const hankIn = inBunker.some((s) => s.id === 'surv_5');
+  const linIn = inBunker.some((s) => s.id === 'surv_4');
+  const mayaIn = inBunker.some((s) => s.id === 'surv_10');
+
+  if (noraIn) {
+    world.bunkerSupplies.food += 2;
+    world.bunkerSupplies.water += 1;
+  }
+  if (priyaIn) {
+    world.bunkerSupplies.water += 2;
+  }
+  if (hankIn) {
+    world.bunkerSupplies.scrap += 1;
+  }
+  if (mayaIn) {
+    world.bunkerSupplies.fuel += 1;
+  }
+
   const fuelNeeded = 1 + Math.floor(inBunker.length / 4);
-  const hasPower = world.bunkerSupplies.fuel >= fuelNeeded;
-  if (hasPower) {
+  const hasPower =
+    world.bunkerSupplies.fuel >= fuelNeeded &&
+    world.crisis?.kind !== 'GENERATOR';
+  if (world.bunkerSupplies.fuel >= fuelNeeded) {
     world.bunkerSupplies.fuel -= fuelNeeded;
   }
 
+  if (world.crisis?.kind === 'PURIFIER') {
+    world.bunkerSupplies.water = Math.max(0, world.bunkerSupplies.water - 2);
+  }
+
   for (const s of inBunker) {
+    s.helpedToday = false;
     if (world.bunkerSupplies.food > 0) {
       world.bunkerSupplies.food -= 1;
       s.hunger = Math.min(100, s.hunger + 30);
     } else {
-      s.hunger = Math.max(0, s.hunger - 28);
+      s.hunger = Math.max(0, s.hunger - 26);
     }
 
     if (world.bunkerSupplies.water > 0) {
       world.bunkerSupplies.water -= 1;
       s.thirst = Math.min(100, s.thirst + 32);
     } else {
-      s.thirst = Math.max(0, s.thirst - 30);
+      s.thirst = Math.max(0, s.thirst - 28);
     }
 
-    if (!hasPower) {
-      s.radiation = Math.min(100, s.radiation + 16);
+    if (!hasPower || world.crisis?.kind === 'SCRUBBER') {
+      s.radiation = Math.min(100, s.radiation + 14);
     } else {
-      s.radiation = Math.max(0, s.radiation - 5);
+      s.radiation = Math.max(0, s.radiation - 6);
     }
 
     if (s.hunger <= 10 || s.thirst <= 10 || s.radiation >= 75) {
-      s.health = Math.max(0, s.health - 24);
-    } else if (s.hunger >= 50 && s.thirst >= 50 && s.radiation < 40) {
-      s.health = Math.min(100, s.health + 12);
+      s.health = Math.max(0, s.health - 22);
+    } else if (s.hunger >= 45 && s.thirst >= 45 && s.radiation < 45) {
+      s.health = Math.min(100, s.health + (linIn ? 22 : 12));
     }
 
     if (s.health <= 0) {
@@ -182,11 +259,24 @@ export function startNextDay(world: WorldState): {
   }
 
   // Player rests at active bunker
+  const outfit = OUTFITS[world.player.equippedOutfit];
+  world.player.maxHp = 100 + outfit.maxHpBonus;
+  world.player.hp = world.player.maxHp;
+  world.player.hunger = Math.min(100, world.player.hunger + 25);
+  world.player.stamina = 100;
+  world.player.radiation = Math.max(0, world.player.radiation - 45);
+  if (hasPower) {
+    world.player.suitCharge = 100;
+  }
+
+  // Trigger potential critical bunker repair event!
+  if (!world.crisis) {
+    world.crisis = maybeCreateCrisis(world.day);
+  }
+
   const currentBunker =
     world.bunkers.find((b) => b.id === world.activeBunkerId && b.built) ??
     world.bunkers[0];
-  world.player.hp = world.player.maxHp;
-  world.player.radiation = Math.max(0, world.player.radiation - 45);
   world.returnTownX = currentBunker.x + 55;
   world.returnTownY = GROUND_Y - world.player.h;
   if (world.scene === 'TOWN') {
@@ -196,7 +286,7 @@ export function startNextDay(world: WorldState): {
     world.player.vy = 0;
   }
 
-  // Refresh town scavenging nodes & enemies for the new day
+  // Refresh loose supplies & enemies
   const freshSupplies = createSupplyNodes();
   world.supplies.forEach((node, idx) => {
     if (node.collected && Math.random() < 0.78) {
@@ -205,6 +295,7 @@ export function startNextDay(world: WorldState): {
     }
   });
   world.hazards = createHazards(world.day);
+  world.projectiles = [];
   world.platforms.forEach((pl) => {
     if (pl.kind === 'CRUMBLE') {
       pl.crumbled = false;
@@ -213,7 +304,13 @@ export function startNextDay(world: WorldState): {
     }
   });
 
-  if (lostSurvivors.length > 0) {
+  if (world.crisis) {
+    setToast(
+      world,
+      `CRITICAL ALERT: ${world.crisis.title}! Repair the Generator/Scrubber Room inside the Bunker!`,
+      6
+    );
+  } else if (lostSurvivors.length > 0) {
     setToast(
       world,
       `Day ${world.day}: ${lostSurvivors.join(', ')} succumbed due to lack of supplies.`,
@@ -222,12 +319,12 @@ export function startNextDay(world: WorldState): {
   } else {
     setToast(
       world,
-      `Day ${world.day} begins. Air scrubbers ${hasPower ? 'running' : 'offline (need Fuel)'}.`,
+      `Day ${world.day} begins! ${noraIn || priyaIn ? 'NPCs prepared extra rations.' : ''}`,
       4.5
     );
   }
 
-  return {lostSurvivors, bunkerCollapsed: false};
+  return {lostSurvivors};
 }
 
 function resolveEntityPlatforms(
@@ -247,7 +344,11 @@ function resolveEntityPlatforms(
   entity.x += entity.vx * dt;
   for (const pl of platforms) {
     if (pl.crumbled) continue;
-    if (pl.kind === 'GROUND' || pl.kind === 'CONCRETE') {
+    if (
+      pl.kind === 'GROUND' ||
+      pl.kind === 'CONCRETE' ||
+      pl.kind === 'TUNNEL'
+    ) {
       if (aabb(entity.x, entity.y, entity.w, entity.h, pl.x, pl.y, pl.w, pl.h)) {
         if (entity.vx > 0) {
           entity.x = pl.x - entity.w;
@@ -270,7 +371,8 @@ function resolveEntityPlatforms(
       continue;
     }
 
-    const isSolidAll = pl.kind === 'GROUND' || pl.kind === 'CONCRETE';
+    const isSolidAll =
+      pl.kind === 'GROUND' || pl.kind === 'CONCRETE' || pl.kind === 'TUNNEL';
     if (isSolidAll) {
       if (entity.vy >= 0 && prevBottom <= pl.y + 18) {
         entity.y = pl.y - entity.h;
@@ -300,6 +402,12 @@ export function stepWorld(
     onOpenBunkerModal: () => void;
     onOpenShopModal: (shopId: ShopId) => void;
     onOpenBuildBunkerModal: (bunkerId: string) => void;
+    onOpenWardrobeModal: () => void;
+    onTriggerSurvivorPerk: (survivorId: string) => void;
+    onRepairCrisis: () => void;
+    onUseCafeteria: () => void;
+    onUseMedbay: () => void;
+    onRechargeSuit: () => void;
     onGameOver: (reason: string) => void;
     onVictory: () => void;
   }
@@ -315,18 +423,26 @@ export function stepWorld(
     stepInterior(world, input, clampedDt, viewportWidth, {
       onOpenBunkerTerminal: callbacks.onOpenBunkerModal,
       onOpenShopCounter: callbacks.onOpenShopModal,
+      onOpenWardrobe: callbacks.onOpenWardrobeModal,
+      onTriggerSurvivorPerk: callbacks.onTriggerSurvivorPerk,
+      onRepairCrisis: callbacks.onRepairCrisis,
+      onUseCafeteria: callbacks.onUseCafeteria,
+      onUseMedbay: callbacks.onUseMedbay,
+      onRechargeSuit: callbacks.onRechargeSuit,
     });
     return;
   }
 
   const p = world.player;
   const nowMs = performance.now();
+  const outfit = OUTFITS[p.equippedOutfit];
+  p.maxHp = 100 + outfit.maxHpBonus;
 
   // Ambient ash particles
   if (Math.random() < (world.stormActive ? 0.65 : 0.28)) {
     world.particles.push({
       x: world.cameraX + Math.random() * (viewportWidth + 160),
-      y: -10,
+      y: world.cameraY - 10,
       vx: -25 - Math.random() * (world.stormActive ? 75 : 25),
       vy: 28 + Math.random() * 45,
       size: 1.5 + Math.random() * 2.5,
@@ -343,12 +459,25 @@ export function stepWorld(
     world.shakeTimer = Math.max(0, world.shakeTimer - clampedDt);
   }
 
-  // Day timer & fallout storm
+  // Day timer & fallout storm (storm can also trigger a critical bunker failure!)
   if (world.dayTimeLeft > 0) {
     world.dayTimeLeft = Math.max(0, world.dayTimeLeft - clampedDt);
     if (world.dayTimeLeft === 0 && !world.stormActive) {
       world.stormActive = true;
-      setToast(world, 'Fallout storm rolling in! Reach any Bunker!', 5.5);
+      if (!world.crisis && Math.random() < 0.7) {
+        world.crisis = {
+          kind: 'SCRUBBER',
+          title: 'Storm Damaged Scrubber',
+          desc: 'Heavy fallout clogged bunker air filters! Return & repair.',
+          scrapCost: 3,
+          fuelCost: 1,
+        };
+      }
+      setToast(
+        world,
+        'Fallout storm rolling in! Suit charge drains faster—reach any Bunker!',
+        5.5
+      );
     }
   }
 
@@ -377,16 +506,36 @@ export function stepWorld(
   if (p.attackCooldown > 0)
     p.attackCooldown = Math.max(0, p.attackCooldown - clampedDt);
 
-  // Horizontal movement
+  // Stamina, Sprint & Hunger!
   const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-  const maxSpeed = BASE_SPEED + world.upgrades.bootsLevel * 16;
+  const wantsSprint = input.sprint && p.stamina > 2 && moveDir !== 0;
+  p.isSprinting = wantsSprint;
+  if (wantsSprint) {
+    p.stamina = Math.max(0, p.stamina - 24 * outfit.staminaCostMult * clampedDt);
+  } else {
+    p.stamina = Math.min(100, p.stamina + 20 * clampedDt);
+  }
+
+  // Hunger slowly drains outdoors
+  p.hunger = Math.max(
+    0,
+    p.hunger - (wantsSprint ? 0.65 : 0.38) * clampedDt
+  );
+  if (p.hunger <= 0) {
+    p.hp = Math.max(0, p.hp - 2.0 * clampedDt);
+  }
+
+  const baseMoveSpeed =
+    BASE_SPEED + outfit.speedBonus + world.upgrades.bootsLevel * 14;
+  const maxSpeed = wantsSprint ? baseMoveSpeed * 1.48 : baseMoveSpeed;
+
   if (moveDir !== 0) {
     p.facing = moveDir > 0 ? 1 : -1;
-    p.vx += moveDir * 2100 * clampedDt;
+    p.vx += moveDir * 2200 * clampedDt;
     if (Math.abs(p.vx) > maxSpeed) p.vx = Math.sign(p.vx) * maxSpeed;
-    p.animTime += clampedDt * (Math.abs(p.vx) / 140);
+    p.animTime += clampedDt * (Math.abs(p.vx) / 135);
   } else {
-    const decel = 2300 * clampedDt;
+    const decel = 2400 * clampedDt;
     if (Math.abs(p.vx) <= decel) p.vx = 0;
     else p.vx -= Math.sign(p.vx) * decel;
   }
@@ -436,64 +585,234 @@ export function stepWorld(
     sound.playLand();
   }
 
-  // Pit fall recovery
-  if (p.y > GROUND_Y + 150) {
+  // Pit fall recovery below tunnels
+  if (p.y > TUNNEL_FLOOR_Y + 130) {
     p.hp = Math.max(0, p.hp - 22);
     p.invulnTimer = 1.1;
     world.shakeTimer = 0.25;
     sound.playHurt();
-    p.x = Math.max(180, p.x - 160);
-    p.y = GROUND_Y - 110;
+    p.x = Math.max(180, p.x - 140);
+    p.y = GROUND_Y - 100;
     p.vx = 0;
     p.vy = 0;
-    setToast(world, 'Fell into a fissure! Climbed back out (-22 HP).', 3);
+    setToast(world, 'Fell into a deep collapse! Climbed out (-22 HP).', 3);
     if (p.hp <= 0) {
-      callbacks.onGameOver('Fell into a collapsed street fissure.');
+      callbacks.onGameOver('Fell into a collapsed cavern.');
       return;
     }
   }
 
-  // Crowbar attack
-  if (input.attackJustPressed && p.attackCooldown <= 0) {
-    p.attackTimer = 0.2;
-    p.attackCooldown = 0.36;
-    sound.playAttack();
-  }
-
-  const crowbarReach = 44 + world.upgrades.crowbarLevel * 10;
-  const crowbarDmg = 1 + world.upgrades.crowbarLevel;
-  const atkX = p.facing === 1 ? p.x + p.w - 4 : p.x - crowbarReach + 4;
-  const atkY = p.y + 4;
-  const atkW = crowbarReach;
-  const atkH = p.h - 4;
-
   // Nearby built bunker check
   const nearBuiltBunker = world.bunkers.find(
-    (b) => b.built && Math.abs(p.x - b.x) < 105 && p.y >= GROUND_Y - 120
+    (b) => b.built && Math.abs(p.x - b.x) < 105 && p.y <= GROUND_Y + 20 && p.y >= GROUND_Y - 120
   );
   p.nearBunker = Boolean(nearBuiltBunker);
 
-  let highestRadIntensity = world.stormActive ? 0.45 : 0;
-  const maskResist = 1 - Math.min(0.75, world.upgrades.maskLevel * 0.23);
+  // --- Radiation Costume & Charge System! ---
+  const maskResist = 1 - Math.min(0.65, world.upgrades.maskLevel * 0.2);
+  let suitProtecting = false;
 
-  if (world.stormActive && !p.nearBunker) {
-    p.radiation = Math.min(100, p.radiation + 2.4 * maskResist * clampedDt);
+  if (!p.nearBunker) {
+    if (outfit.usesCharge && p.suitCharge > 0) {
+      const stormMult = world.stormActive ? 1.55 : 1.0;
+      p.suitCharge = Math.max(
+        0,
+        p.suitCharge - outfit.chargeDrainPerSec * stormMult * clampedDt
+      );
+      suitProtecting = true;
+      // Partial filter leakage if outfit < 1.0 radShield
+      const leak = 1 - outfit.radShield;
+      if (leak > 0) {
+        p.radiation = Math.min(
+          100,
+          p.radiation + 5.5 * leak * maskResist * clampedDt
+        );
+      }
+      if (p.suitCharge === 0) {
+        setToast(
+          world,
+          'SUIT BATTERY DEPLETED! Return to a Bunker Suit Dock before radiation kills you!',
+          5.5
+        );
+      }
+    } else {
+      // Unprotected outside (no radiation costume OR suit charge empty!) -> slowly die!
+      p.radiation = Math.min(100, p.radiation + 8.5 * maskResist * clampedDt);
+      p.hp = Math.max(0, p.hp - 3.6 * clampedDt);
+    }
   }
 
+  // --- Weapon Attack (Melee or Ranged Gun) ---
+  const weapon = WEAPONS[p.equippedWeapon];
+  let meleeActive = false;
+  if (input.attackJustPressed && p.attackCooldown <= 0) {
+    if (weapon.kind === 'RANGED' && p.ammo >= weapon.ammoCost) {
+      p.ammo -= weapon.ammoCost;
+      p.attackTimer = 0.16;
+      p.attackCooldown = weapon.cooldown;
+      sound.playAttack();
+      const pellets = weapon.pellets ?? 1;
+      for (let i = 0; i < pellets; i++) {
+        const spreadY =
+          pellets > 1 ? (i - 1) * 55 + (Math.random() - 0.5) * 20 : 0;
+        world.projectiles.push({
+          x: p.x + (p.facing === 1 ? p.w + 2 : -6),
+          y: p.y + 18,
+          vx: p.facing * 590,
+          vy: spreadY,
+          damage: weapon.damage,
+          life: weapon.reach / 590,
+          fromPlayer: true,
+          color: weapon.color,
+          radius: weapon.pierce ? 4 : 3.2,
+          pierce: weapon.pierce,
+        });
+      }
+      spawnParticles(
+        world,
+        p.x + (p.facing === 1 ? p.w + 4 : -4),
+        p.y + 18,
+        4,
+        weapon.color,
+        120,
+        40
+      );
+    } else {
+      // Melee swing (or pistol whip if out of ammo)
+      if (weapon.kind === 'RANGED' && p.ammo < weapon.ammoCost) {
+        setToast(world, 'Out of Ammo! Swinging melee backup.', 2);
+      }
+      p.attackTimer = 0.2;
+      p.attackCooldown = weapon.kind === 'MELEE' ? weapon.cooldown : 0.4;
+      sound.playAttack();
+      meleeActive = true;
+    }
+  }
+
+  const meleeReach =
+    (weapon.kind === 'MELEE' ? weapon.reach : 42) +
+    world.upgrades.crowbarLevel * 8;
+  const meleeDmg =
+    (weapon.kind === 'MELEE' ? weapon.damage : 1) +
+    world.upgrades.crowbarLevel;
+  const meleeKnockback = weapon.kind === 'MELEE' ? weapon.knockback : 22;
+  const atkX = p.facing === 1 ? p.x + p.w - 4 : p.x - meleeReach + 4;
+  const atkY = p.y + 2;
+
+  let highestRadIntensity = !suitProtecting
+    ? 0.65
+    : world.stormActive
+    ? 0.35
+    : 0;
+
+  // Update projectiles (Player bullets & Spitter Mutant acid)
+  for (let i = world.projectiles.length - 1; i >= 0; i--) {
+    const pr = world.projectiles[i];
+    pr.x += pr.vx * clampedDt;
+    pr.y += pr.vy * clampedDt;
+    pr.life -= clampedDt;
+    if (pr.life <= 0) {
+      world.projectiles.splice(i, 1);
+      continue;
+    }
+
+    if (pr.fromPlayer) {
+      let consumed = false;
+      for (const h of world.hazards) {
+        if ((h.hp ?? 0) <= 0) continue;
+        if (
+          aabb(
+            pr.x - pr.radius,
+            pr.y - pr.radius,
+            pr.radius * 2,
+            pr.radius * 2,
+            h.x,
+            h.y,
+            h.w,
+            h.h
+          )
+        ) {
+          h.hp = (h.hp ?? 1) - pr.damage;
+          h.stunTimer = 0.3;
+          h.x += Math.sign(pr.vx) * 14;
+          sound.playHitEnemy();
+          spawnParticles(world, pr.x, pr.y, 6, pr.color, 110, 220);
+          addFloatingText(
+            world,
+            h.x + h.w / 2,
+            h.y - 10,
+            (h.hp ?? 0) <= 0 ? 'KO!' : `-${pr.damage}`,
+            pr.color
+          );
+          if ((h.hp ?? 0) <= 0) {
+            const capDrop =
+              h.kind === 'RAIDER_BRUTE' ? 14 : h.kind === 'ASH_STALKER' ? 9 : 6;
+            world.caps += capDrop;
+            addFloatingText(
+              world,
+              h.x + h.w / 2,
+              h.y - 24,
+              `+${capDrop} Caps`,
+              '#FBBF24'
+            );
+          }
+          if (!pr.pierce) {
+            consumed = true;
+            break;
+          }
+        }
+      }
+      if (consumed) {
+        world.projectiles.splice(i, 1);
+      }
+    } else {
+      // Enemy acid projectile vs Player
+      if (
+        p.invulnTimer <= 0 &&
+        aabb(
+          pr.x - pr.radius,
+          pr.y - pr.radius,
+          pr.radius * 2,
+          pr.radius * 2,
+          p.x + 2,
+          p.y + 4,
+          p.w - 4,
+          p.h - 4
+        )
+      ) {
+        const dmg = Math.round(14 * (1 - outfit.damageReduction));
+        p.hp = Math.max(0, p.hp - dmg);
+        p.radiation = Math.min(100, p.radiation + (suitProtecting ? 4 : 12));
+        p.invulnTimer = 0.7;
+        sound.playHurt();
+        addFloatingText(world, p.x + p.w / 2, p.y - 10, `-${dmg} HP`, '#84CC16');
+        world.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  // Hazards & Enemies update
   for (const h of world.hazards) {
     if (h.kind === 'RAD_POOL') {
-      const dist = Math.abs(p.x + p.w / 2 - (h.x + h.w / 2));
+      const dist = Math.hypot(
+        p.x + p.w / 2 - (h.x + h.w / 2),
+        p.y + p.h - h.y
+      );
       if (dist < 180) {
         highestRadIntensity = Math.max(highestRadIntensity, 1 - dist / 180);
       }
       if (aabb(p.x + 4, p.y + 6, p.w - 8, p.h - 6, h.x, h.y, h.w, h.h)) {
-        p.radiation = Math.min(100, p.radiation + 16 * maskResist * clampedDt);
+        const poolRad = suitProtecting ? 5 : 22;
+        p.radiation = Math.min(100, p.radiation + poolRad * maskResist * clampedDt);
+        if (suitProtecting) {
+          p.suitCharge = Math.max(0, p.suitCharge - 4 * clampedDt);
+        }
         if (p.invulnTimer <= 0) {
-          p.hp = Math.max(0, p.hp - 12);
+          p.hp = Math.max(0, p.hp - (suitProtecting ? 6 : 14));
           p.invulnTimer = 0.75;
           p.vy = -260;
           sound.playHurt();
-          addFloatingText(world, p.x + p.w / 2, p.y - 8, '-12 HP (RAD)', '#84CC16');
+          addFloatingText(world, p.x + p.w / 2, p.y - 8, 'RAD POOL!', '#84CC16');
         }
       }
     } else if (h.kind === 'STEAM_VENT') {
@@ -522,10 +841,11 @@ export function stepWorld(
           p.vy = -340;
           world.shakeTimer = 0.18;
           sound.playHurt();
-          addFloatingText(world, p.x + p.w / 2, p.y - 8, '-15 HP (STEAM)', '#F87171');
+          addFloatingText(world, p.x + p.w / 2, p.y - 8, '-15 HP', '#F87171');
         }
       }
-    } else if (h.kind === 'FERAL_HOUND' || h.kind === 'ASH_STALKER') {
+    } else {
+      // Mobile enemies
       if ((h.hp ?? 0) <= 0) continue;
 
       if (h.stunTimer && h.stunTimer > 0) {
@@ -541,29 +861,61 @@ export function stepWorld(
           h.vx = -Math.abs(h.vx ?? 60);
         }
         h.facing = (h.vx ?? 1) >= 0 ? 1 : -1;
+
+        // Spitter Mutant shoots toxic projectile
+        if (h.kind === 'SPITTER_MUTANT') {
+          h.shootCooldown = (h.shootCooldown ?? 1.5) - clampedDt;
+          const dx = p.x - h.x;
+          const dy = Math.abs(p.y - h.y);
+          if (h.shootCooldown <= 0 && Math.abs(dx) < 360 && dy < 95) {
+            h.shootCooldown = 2.1;
+            const dirToP = dx >= 0 ? 1 : -1;
+            h.facing = dirToP;
+            world.projectiles.push({
+              x: h.x + h.w / 2,
+              y: h.y + 12,
+              vx: dirToP * 270,
+              vy: -15,
+              damage: 14,
+              life: 1.4,
+              fromPlayer: false,
+              color: '#84CC16',
+              radius: 5,
+            });
+          }
+        }
       }
 
+      // Check player melee strike
       if (
-        p.attackTimer > 0.1 &&
+        (meleeActive || p.attackTimer > 0.1) &&
+        weapon.kind === 'MELEE' &&
         (!h.stunTimer || h.stunTimer <= 0.15) &&
-        aabb(atkX, atkY, atkW, atkH, h.x, h.y, h.w, h.h)
+        aabb(atkX, atkY, meleeReach, p.h, h.x, h.y, h.w, h.h)
       ) {
-        h.hp = (h.hp ?? 1) - crowbarDmg;
+        h.hp = (h.hp ?? 1) - meleeDmg;
         h.stunTimer = 0.45;
-        h.x += p.facing * 26;
+        h.x += p.facing * meleeKnockback;
         sound.playHitEnemy();
-        spawnParticles(world, h.x + h.w / 2, h.y + h.h / 2, 9, '#F59E0B', 130, 300);
+        spawnParticles(world, h.x + h.w / 2, h.y + h.h / 2, 9, weapon.color, 130, 300);
         addFloatingText(
           world,
           h.x + h.w / 2,
           h.y - 10,
-          (h.hp ?? 0) <= 0 ? 'KO!' : `-${crowbarDmg}`,
+          (h.hp ?? 0) <= 0 ? 'KO!' : `-${meleeDmg}`,
           '#FBBF24'
         );
         if ((h.hp ?? 0) <= 0) {
-          const capDrop = h.kind === 'ASH_STALKER' ? 8 : 5;
+          const capDrop =
+            h.kind === 'RAIDER_BRUTE' ? 14 : h.kind === 'ASH_STALKER' ? 9 : 6;
           world.caps += capDrop;
-          addFloatingText(world, h.x + h.w / 2, h.y - 24, `+${capDrop} Caps`, '#FBBF24');
+          addFloatingText(
+            world,
+            h.x + h.w / 2,
+            h.y - 24,
+            `+${capDrop} Caps`,
+            '#FBBF24'
+          );
           if (sumSupplies(world.backpack) < getBackpackCap(world.upgrades)) {
             world.backpack.scrap += 1;
             addFloatingText(world, h.x + h.w / 2, h.y - 38, '+1 Scrap', '#94A3B8');
@@ -572,20 +924,27 @@ export function stepWorld(
         }
       }
 
+      // Enemy touching player
       if (
         (!h.stunTimer || h.stunTimer <= 0) &&
         p.invulnTimer <= 0 &&
         aabb(p.x + 3, p.y + 4, p.w - 6, p.h - 4, h.x + 2, h.y + 2, h.w - 4, h.h - 2)
       ) {
-        const dmg = h.kind === 'ASH_STALKER' ? 20 : 14;
+        const baseDmg =
+          h.kind === 'RAIDER_BRUTE'
+            ? 24
+            : h.kind === 'ASH_STALKER'
+            ? 19
+            : 14;
+        const dmg = Math.max(4, Math.round(baseDmg * (1 - outfit.damageReduction)));
         p.hp = Math.max(0, p.hp - dmg);
         p.invulnTimer = 0.95;
         p.vy = -290;
         p.vx = Math.sign(p.x - h.x || 1) * 240;
         world.shakeTimer = 0.22;
         sound.playHurt();
-        if (h.kind === 'ASH_STALKER') {
-          p.radiation = Math.min(100, p.radiation + 10 * maskResist);
+        if (h.kind === 'ASH_STALKER' && !suitProtecting) {
+          p.radiation = Math.min(100, p.radiation + 12 * maskResist);
         }
         addFloatingText(world, p.x + p.w / 2, p.y - 10, `-${dmg} HP`, '#EF4444');
       }
@@ -600,14 +959,16 @@ export function stepWorld(
 
   if (p.hp <= 0) {
     callbacks.onGameOver(
-      p.radiation >= 80
-        ? 'Succumbed to acute radiation sickness in the ruins.'
+      !suitProtecting
+        ? 'Succumbed to lethal outside radiation without a charged Radiation Suit.'
+        : p.hunger <= 0
+        ? 'Collapsed from starvation in the ruined town.'
         : 'Overwhelmed by hazards in the dying town.'
     );
     return;
   }
 
-  // Supply collection (+ Caps!)
+  // Loose Supply collection
   const packCap = getBackpackCap(world.upgrades);
   for (const s of world.supplies) {
     if (s.collected) continue;
@@ -629,17 +990,15 @@ export function stepWorld(
       world.caps += bonusCaps;
       sound.playPickup(s.kind === 'MEDKIT' || s.kind === 'RAD_AWAY');
 
-      const labelMap: Record<SupplyKind, [string, string]> = {
-        FOOD: [`+${take} Food`, '#E59838'],
-        WATER: [`+${take} Water`, '#38B2AC'],
-        MEDKIT: [`+${take} Medkit`, '#F87171'],
-        RAD_AWAY: [`+${take} Rad-Away`, '#84CC16'],
-        FUEL: [`+${take} Fuel`, '#FBBF24'],
-        SCRAP: [`+${take} Scrap`, '#94A3B8'],
-      };
-      const [txt, col] = labelMap[s.kind];
-      addFloatingText(world, s.x, s.y - 16, `${txt} · +${bonusCaps}c`, col);
-      spawnParticles(world, s.x, s.y, 7, col, 85, 160);
+      const rarityCol = RARITY_META[s.rarity].color;
+      addFloatingText(
+        world,
+        s.x,
+        s.y - 16,
+        `+${take} ${s.kind} · +${bonusCaps}c`,
+        rarityCol
+      );
+      spawnParticles(world, s.x, s.y, 7, rarityCol, 85, 160);
     }
   }
 
@@ -660,7 +1019,13 @@ export function stepWorld(
           s.status = 'FOLLOWING';
           following.push(s);
           sound.playSurvivorFound();
-          addFloatingText(world, s.x + s.w / 2, s.y - 16, `${s.name} rescued!`, '#34D399');
+          addFloatingText(
+            world,
+            s.x + s.w / 2,
+            s.y - 16,
+            `${s.name} rescued!`,
+            '#34D399'
+          );
           setToast(world, `${s.name} (${s.role}): "${s.dialogue}"`, 4.5);
           spawnParticles(world, s.x + s.w / 2, s.y + 12, 12, '#34D399', 100, 120);
         }
@@ -677,7 +1042,7 @@ export function stepWorld(
     const targetX = p.x - offset;
     const dx = targetX - s.x;
 
-    if (Math.abs(p.x - s.x) > 420 || s.y > GROUND_Y + 120) {
+    if (Math.abs(p.x - s.x) > 420 || Math.abs(p.y - s.y) > 220) {
       s.x = p.x - p.facing * 30;
       s.y = p.y - 10;
       s.vx = 0;
@@ -699,29 +1064,29 @@ export function stepWorld(
     resolveEntityPlatforms(s, world.platforms, clampedDt, false);
   }
 
-  // Auto-bank survivors & supplies at any built bunker!
+  // Auto-bank survivors & supplies at any built bunker
   if (nearBuiltBunker) {
     const newlyBanked: Survivor[] = [];
     for (const s of world.survivors) {
       if (s.status === 'FOLLOWING') {
         s.status = 'IN_BUNKER';
         s.homeBunkerId = nearBuiltBunker.id;
-        s.interiorX = 280 + Math.random() * 440;
-        s.interiorTargetX = 260 + Math.random() * 520;
+        s.interiorX = 430 + Math.random() * 1100;
+        s.interiorTargetX = 450 + Math.random() * 1200;
         s.interiorPauseTimer = 0.6;
         newlyBanked.push(s);
       }
     }
     if (newlyBanked.length > 0) {
       world.totalRescuedAllTime += newlyBanked.length;
-      world.caps += newlyBanked.length * 12;
+      world.caps += newlyBanked.length * 14;
       sound.playBunkerDoor();
       const names = newlyBanked.map((n) => n.name).join(' & ');
       addFloatingText(
         world,
         nearBuiltBunker.x + 20,
         GROUND_Y - 90,
-        `Saved: ${names} (+${newlyBanked.length * 12}c)`,
+        `Saved: ${names} (+${newlyBanked.length * 14}c)`,
         '#34D399'
       );
       setToast(world, `${names} safely entered ${nearBuiltBunker.name}!`, 4);
@@ -753,7 +1118,7 @@ export function stepWorld(
     }
   }
 
-  // Determine active context interaction in town (Built Bunker, Unbuilt Bunker Site, or Shop)
+  // Interactive detections in Town: Built Bunker, Build Site, Shop, Searchable Loot Container!
   let interaction: TownInteraction | null = null;
   if (nearBuiltBunker) {
     interaction = {
@@ -762,25 +1127,46 @@ export function stepWorld(
       label: `Enter ${nearBuiltBunker.name}`,
     };
   } else {
-    const nearBuildSite = world.bunkers.find(
-      (b) => !b.built && Math.abs(p.x - b.x) < 95 && p.y >= GROUND_Y - 120
+    const nearContainer = world.containers.find(
+      (c) =>
+        !c.searched &&
+        Math.abs(p.x + p.w / 2 - c.x) < 42 &&
+        Math.abs(p.y + p.h - c.y) < 45
     );
-    if (nearBuildSite) {
+    if (nearContainer) {
       interaction = {
-        kind: 'BUILD_BUNKER',
-        bunkerId: nearBuildSite.id,
-        label: `Build ${nearBuildSite.name}`,
+        kind: 'SEARCH_CONTAINER',
+        containerId: nearContainer.id,
+        label: `Search ${RARITY_META[nearContainer.rarity].label}`,
       };
     } else {
-      const nearShop = world.shops.find(
-        (sh) => Math.abs(p.x - sh.townX) < 75 && p.y >= GROUND_Y - 110
+      const nearBuildSite = world.bunkers.find(
+        (b) =>
+          !b.built &&
+          Math.abs(p.x - b.x) < 95 &&
+          p.y <= GROUND_Y + 20 &&
+          p.y >= GROUND_Y - 120
       );
-      if (nearShop) {
+      if (nearBuildSite) {
         interaction = {
-          kind: 'ENTER_SHOP',
-          shopId: nearShop.id,
-          label: `Enter ${nearShop.name}`,
+          kind: 'BUILD_BUNKER',
+          bunkerId: nearBuildSite.id,
+          label: `Build ${nearBuildSite.name}`,
         };
+      } else {
+        const nearShop = world.shops.find(
+          (sh) =>
+            Math.abs(p.x - sh.townX) < 75 &&
+            p.y <= GROUND_Y + 20 &&
+            p.y >= GROUND_Y - 110
+        );
+        if (nearShop) {
+          interaction = {
+            kind: 'ENTER_SHOP',
+            shopId: nearShop.id,
+            label: `Enter ${nearShop.name}`,
+          };
+        }
       }
     }
   }
@@ -800,9 +1186,51 @@ export function stepWorld(
       enterShopScene(world, interaction.shopId);
       return;
     }
+    if (interaction.kind === 'SEARCH_CONTAINER') {
+      const c = world.containers.find((x) => x.id === interaction.containerId);
+      if (c && !c.searched) {
+        c.searched = true;
+        const space = packCap - sumSupplies(world.backpack);
+        const take = Math.min(c.rewardAmount, Math.max(0, space));
+        if (take > 0) addSupply(world.backpack, c.rewardSupply, take);
+        world.caps += c.rewardCaps;
+        if (c.rewardAmmo) p.ammo += c.rewardAmmo;
+
+        const unlockedParts: string[] = [];
+        if (take > 0) unlockedParts.push(`+${take} ${c.rewardSupply}`);
+        if (c.rewardAmmo) unlockedParts.push(`+${c.rewardAmmo} Ammo`);
+        unlockedParts.push(`+${c.rewardCaps} Caps`);
+
+        if (c.rewardWeapon && !p.ownedWeapons.includes(c.rewardWeapon)) {
+          p.ownedWeapons.push(c.rewardWeapon);
+          p.equippedWeapon = c.rewardWeapon;
+          unlockedParts.push(`Found ${WEAPONS[c.rewardWeapon].name}!`);
+        }
+        if (c.rewardOutfit && !p.ownedOutfits.includes(c.rewardOutfit)) {
+          p.ownedOutfits.push(c.rewardOutfit);
+          unlockedParts.push(`Found ${OUTFITS[c.rewardOutfit].name}!`);
+        }
+
+        const rMeta = RARITY_META[c.rarity];
+        sound.playPickup(c.rarity === 'RARE' || c.rarity === 'EPIC');
+        spawnParticles(world, c.x, c.y - 16, 12, rMeta.color, 110, 180);
+        addFloatingText(
+          world,
+          c.x,
+          c.y - 36,
+          `${rMeta.label}: ${unlockedParts[0]}`,
+          rMeta.color
+        );
+        setToast(
+          world,
+          `Searched ${rMeta.label} ${c.kind.replace('_', ' ')}: ${unlockedParts.join(' · ')}`,
+          4.5
+        );
+      }
+    }
   }
 
-  // Particles & floating texts
+  // Particles & Floating Texts
   for (let i = world.particles.length - 1; i >= 0; i--) {
     const pt = world.particles[i];
     pt.x += pt.vx * clampedDt;
@@ -819,6 +1247,7 @@ export function stepWorld(
     if (ft.life <= 0) world.floatingTexts.splice(i, 1);
   }
 
+  // Smooth horizontal + vertical camera (tracks high rooftops AND underground subways!)
   const targetCamX = Math.max(
     -40,
     Math.min(
@@ -826,12 +1255,22 @@ export function stepWorld(
       p.x + p.w / 2 - viewportWidth * 0.42 + p.facing * 55
     )
   );
+  const targetCamY = Math.max(
+    -95,
+    Math.min(200, p.y - VIRTUAL_HEIGHT * 0.56)
+  );
   world.cameraX += (targetCamX - world.cameraX) * Math.min(1, clampedDt * 6.5);
-  world.cameraY = 0;
+  world.cameraY += (targetCamY - world.cameraY) * Math.min(1, clampedDt * 5.5);
 }
 
 export function buildHudSnapshot(world: WorldState): HudSnapshot {
   const p = world.player;
+  const outfit = OUTFITS[p.equippedOutfit];
+  const suitProtected =
+    p.nearBunker ||
+    world.scene !== 'TOWN' ||
+    (outfit.radShield > 0 && (!outfit.usesCharge || p.suitCharge > 0));
+
   const following = world.survivors.filter((s) => s.status === 'FOLLOWING');
   const rescued = world.survivors.filter((s) => s.status === 'IN_BUNKER');
   const stranded = world.survivors.filter((s) => s.status === 'STRANDED');
@@ -846,7 +1285,6 @@ export function buildHudSnapshot(world: WorldState): HudSnapshot {
     }
   }
 
-  // Distance to closest built bunker
   const builtBunkers = world.bunkers.filter((b) => b.built);
   let nearestBunkerDist = 0;
   if (builtBunkers.length > 0) {
@@ -855,7 +1293,7 @@ export function buildHudSnapshot(world: WorldState): HudSnapshot {
     );
   }
 
-  let activeLocationTitle = getDistrictName(p.x);
+  let activeLocationTitle = getDistrictName(p.x, p.y);
   if (world.scene === 'BUNKER_INTERIOR') {
     const b = world.bunkers.find((x) => x.id === world.activeBunkerId);
     activeLocationTitle = `${b?.name ?? 'Shelter'} · Interior`;
@@ -873,7 +1311,15 @@ export function buildHudSnapshot(world: WorldState): HudSnapshot {
     stormActive: world.stormActive,
     hp: Math.ceil(p.hp),
     maxHp: p.maxHp,
+    hunger: Math.round(p.hunger),
+    stamina: Math.round(p.stamina),
     radiation: Math.round(p.radiation),
+    suitCharge: Math.round(p.suitCharge),
+    suitProtected,
+    equippedWeapon: p.equippedWeapon,
+    ownedWeapons: [...p.ownedWeapons],
+    equippedOutfit: p.equippedOutfit,
+    ammo: p.ammo,
     caps: world.caps,
     nearBunker: p.nearBunker,
     builtBunkersCount: builtBunkers.length,
@@ -886,11 +1332,12 @@ export function buildHudSnapshot(world: WorldState): HudSnapshot {
     bunkerSupplies: {...world.bunkerSupplies},
     backpackCount: sumSupplies(world.backpack),
     backpackCap: getBackpackCap(world.upgrades),
-    districtName: getDistrictName(p.x),
+    districtName: getDistrictName(p.x, p.y),
     distanceToBunker: nearestBunkerDist,
     lastMessage: world.lastMessage,
     nearestSurvivorDist: nearestDist,
     nearestSurvivorDir: nearestDir,
+    crisis: world.crisis,
     interaction: world.activeInteraction,
   };
 }
@@ -908,11 +1355,9 @@ export function renderWorld(
 
   const now = performance.now() / 1000;
   const camX =
-    world.cameraX +
-    (world.shakeTimer > 0 ? (Math.random() - 0.5) * 8 : 0);
+    world.cameraX + (world.shakeTimer > 0 ? (Math.random() - 0.5) * 8 : 0);
   const camY =
-    world.cameraY +
-    (world.shakeTimer > 0 ? (Math.random() - 0.5) * 6 : 0);
+    world.cameraY + (world.shakeTimer > 0 ? (Math.random() - 0.5) * 6 : 0);
 
   // 1. Sky gradient
   const stormFactor = world.stormActive
@@ -925,37 +1370,57 @@ export function renderWorld(
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, viewW, viewH);
 
-  const sunX = viewW * 0.78 - camX * 0.03;
-  const sunGrad = ctx.createRadialGradient(sunX, 145, 10, sunX, 145, 175);
-  sunGrad.addColorStop(0, 'rgba(229, 152, 56, 0.32)');
-  sunGrad.addColorStop(1, 'rgba(229, 152, 56, 0)');
-  ctx.fillStyle = sunGrad;
-  ctx.fillRect(0, 0, viewW, viewH);
+  // Underground earth dark background below GROUND_Y
+  const groundScreenY = GROUND_Y - camY;
+  if (groundScreenY < viewH) {
+    ctx.fillStyle = '#0D0E10';
+    ctx.fillRect(0, Math.max(0, groundScreenY), viewW, viewH - groundScreenY);
+  }
 
-  // 2. Far ruined city skyline parallax
+  // Far skyline
   ctx.fillStyle = '#181A1D';
   for (let i = 0; i < 28; i++) {
     const bx = i * 165 - ((camX * 0.18) % 165);
     const bh = 110 + ((i * 53) % 130);
     const bw = 90 + ((i * 29) % 55);
-    ctx.fillRect(bx, GROUND_Y - bh, bw, bh + 80);
-    ctx.fillStyle = '#1D2024';
-    ctx.fillRect(bx + 10, GROUND_Y - bh - 12, bw * 0.4, 14);
-    ctx.fillStyle = '#181A1D';
-  }
-
-  // 3. Utility poles
-  ctx.fillStyle = '#202328';
-  for (let i = 0; i < 24; i++) {
-    const px = i * 240 - ((camX * 0.45) % 240);
-    ctx.fillRect(px, GROUND_Y - 190, 6, 190);
-    ctx.fillRect(px - 18, GROUND_Y - 172, 42, 4);
+    ctx.fillRect(bx, GROUND_Y - camY * 0.5 - bh, bw, bh + 80);
   }
 
   ctx.save();
   ctx.translate(-camX, -camY);
 
-  // 4. Town Buildings & Props
+  // Underground Subway / Culvert Chambers Backdrop
+  const tunnels = [
+    {x: 660, w: 780, label: 'OUTSKIRTS CULVERT'},
+    {x: 1780, w: 1060, label: 'MAIN ST. SUBWAY'},
+    {x: 4040, w: 1920, label: 'DEEP METRO TUNNEL'},
+  ];
+  for (const t of tunnels) {
+    if (t.x + t.w < camX - 60 || t.x > camX + viewW + 60) continue;
+    ctx.fillStyle = '#14171B';
+    ctx.fillRect(t.x, GROUND_Y + 26, t.w, TUNNEL_FLOOR_Y - GROUND_Y - 26);
+    ctx.strokeStyle = '#262B33';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(t.x, GROUND_Y + 26, t.w, TUNNEL_FLOOR_Y - GROUND_Y - 26);
+    // Tunnel support pillars & dim lights
+    for (let px = t.x + 80; px < t.x + t.w - 40; px += 180) {
+      ctx.fillStyle = '#20242A';
+      ctx.fillRect(px, GROUND_Y + 26, 12, TUNNEL_FLOOR_Y - GROUND_Y - 26);
+      ctx.fillStyle = '#FBBF24';
+      ctx.fillRect(px + 2, GROUND_Y + 34, 8, 5);
+      const tg = ctx.createRadialGradient(px + 6, GROUND_Y + 38, 4, px + 6, GROUND_Y + 80, 95);
+      tg.addColorStop(0, 'rgba(251, 191, 36, 0.16)');
+      tg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = tg;
+      ctx.fillRect(px - 80, GROUND_Y + 26, 170, 170);
+    }
+    ctx.fillStyle = '#64748B';
+    ctx.font = '700 10px "Barlow Condensed", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(t.label, t.x + 24, GROUND_Y + 46);
+  }
+
+  // Town Props
   for (const prop of world.props) {
     if (prop.x + prop.w < camX - 80 || prop.x > camX + viewW + 80) continue;
 
@@ -965,10 +1430,6 @@ export function renderWorld(
       ctx.strokeStyle = '#16181B';
       ctx.lineWidth = 2;
       ctx.strokeRect(prop.x, prop.y, prop.w, prop.h);
-
-      ctx.fillStyle = '#1E2125';
-      ctx.fillRect(prop.x + 14, prop.y - 10, prop.w * 0.35, 10);
-
       if (prop.title) {
         ctx.fillStyle = '#1A1C20';
         ctx.fillRect(prop.x + 18, prop.y + prop.h - 68, prop.w - 36, 22);
@@ -977,7 +1438,6 @@ export function renderWorld(
         ctx.textAlign = 'left';
         ctx.fillText(prop.title, prop.x + 26, prop.y + prop.h - 53);
       }
-
       if (prop.windows) {
         const cols = Math.floor((prop.w - 40) / 56);
         const rows = Math.floor((prop.h - 90) / 58);
@@ -993,6 +1453,16 @@ export function renderWorld(
           }
         }
       }
+    } else if (prop.kind === 'SUBWAY_SIGN') {
+      ctx.fillStyle = '#111315';
+      ctx.fillRect(prop.x, prop.y, prop.w, prop.h);
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(prop.x, prop.y, prop.w, prop.h);
+      ctx.fillStyle = '#7DD3FC';
+      ctx.font = '700 11px "Barlow Condensed", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(prop.title ?? '↓ SUBWAY', prop.x + prop.w / 2, prop.y + 20);
     } else if (prop.kind === 'CAR_WRECK') {
       ctx.fillStyle = '#4B3A33';
       ctx.fillRect(prop.x + 12, prop.y + 20, prop.w - 24, 30);
@@ -1031,27 +1501,14 @@ export function renderWorld(
       ctx.fillStyle = '#3B4048';
       ctx.fillRect(prop.x + 10, prop.y, 5, prop.h);
       ctx.fillRect(prop.x + 10, prop.y, 26, 4);
-      if (Math.sin(now * 7 + prop.x) > -0.6) {
-        const lg = ctx.createRadialGradient(prop.x + 34, prop.y + 8, 2, prop.x + 34, prop.y + 8, 48);
-        lg.addColorStop(0, 'rgba(251, 191, 36, 0.25)');
-        lg.addColorStop(1, 'rgba(251, 191, 36, 0)');
-        ctx.fillStyle = lg;
-        ctx.fillRect(prop.x - 14, prop.y - 30, 96, 96);
-      }
     } else if (prop.kind === 'TOWER' || prop.kind === 'CRANE') {
       ctx.strokeStyle = '#474D57';
       ctx.lineWidth = 4;
       ctx.strokeRect(prop.x + 12, prop.y, prop.w - 24, prop.h);
-      ctx.beginPath();
-      ctx.moveTo(prop.x + 12, prop.y);
-      ctx.lineTo(prop.x + prop.w - 12, prop.y + prop.h);
-      ctx.moveTo(prop.x + prop.w - 12, prop.y);
-      ctx.lineTo(prop.x + 12, prop.y + prop.h);
-      ctx.stroke();
     }
   }
 
-  // 4b. Built Bunkers & Unbuilt Bunker Construction Sites
+  // Built Bunkers & Unbuilt Sites
   for (const b of world.bunkers) {
     const bx = b.x - 95;
     const by = GROUND_Y - 125;
@@ -1072,11 +1529,6 @@ export function renderWorld(
       ctx.lineWidth = 3;
       ctx.stroke();
 
-      ctx.fillStyle = '#6E6454';
-      for (let sb = 0; sb < 5; sb++) {
-        ctx.fillRect(bx + 24 + sb * 28, by + 2, 24, 11);
-      }
-
       const doorX = bx + 58;
       const doorY = by + 38;
       ctx.fillStyle = '#4B5563';
@@ -1085,23 +1537,6 @@ export function renderWorld(
       ctx.lineWidth = 2;
       ctx.strokeRect(doorX + 3, doorY + 3, 68, 81);
 
-      const glow = ctx.createRadialGradient(
-        doorX + 37,
-        doorY + 38,
-        8,
-        doorX + 37,
-        doorY + 38,
-        92
-      );
-      glow.addColorStop(0, 'rgba(229, 152, 56, 0.36)');
-      glow.addColorStop(1, 'rgba(229, 152, 56, 0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(bx - 20, by - 20, 230, 155);
-
-      ctx.fillStyle = '#FBBF24';
-      ctx.fillRect(doorX - 14, doorY + 20, 7, 11);
-      ctx.fillRect(doorX + 81, doorY + 20, 7, 11);
-
       ctx.fillStyle = '#181B1E';
       ctx.fillRect(doorX - 10, doorY - 22, 94, 16);
       ctx.fillStyle = '#E59838';
@@ -1109,14 +1544,11 @@ export function renderWorld(
       ctx.textAlign = 'center';
       ctx.fillText(b.name.toUpperCase(), doorX + 37, doorY - 10);
     } else {
-      // Unbuilt Bunker Construction Pad
       ctx.fillStyle = '#292D33';
       ctx.fillRect(bx + 20, GROUND_Y - 14, 150, 14);
-      // Hazard posts
       ctx.fillStyle = '#E59838';
       ctx.fillRect(bx + 26, GROUND_Y - 58, 5, 44);
       ctx.fillRect(bx + 158, GROUND_Y - 58, 5, 44);
-      // Blueprint sign
       ctx.fillStyle = '#1E3A5F';
       ctx.fillRect(bx + 42, GROUND_Y - 76, 106, 36);
       ctx.strokeStyle = '#60A5FA';
@@ -1128,45 +1560,23 @@ export function renderWorld(
       ctx.fillText('BUNKER SITE', bx + 95, GROUND_Y - 61);
       ctx.fillStyle = '#93C5FD';
       ctx.font = '600 9px "JetBrains Mono", monospace';
-      ctx.fillText(
-        `${b.cost.scrap}S · ${b.cost.fuel}F`,
-        bx + 95,
-        GROUND_Y - 47
-      );
+      ctx.fillText(`${b.cost.scrap}S · ${b.cost.fuel}F`, bx + 95, GROUND_Y - 47);
     }
   }
 
-  // 4c. Walk-In Shop Storefront Doorways
+  // Shop Storefronts
   for (const sh of world.shops) {
     const dx = sh.townX - 24;
     const dy = GROUND_Y - 82;
     if (dx + 60 < camX - 60 || dx > camX + viewW + 60) continue;
-
-    // Warm glowing interior doorway
-    const sg = ctx.createRadialGradient(
-      sh.townX,
-      dy + 40,
-      6,
-      sh.townX,
-      dy + 40,
-      65
-    );
-    sg.addColorStop(0, `${sh.accentColor}44`);
-    sg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = sg;
-    ctx.fillRect(dx - 30, dy - 20, 110, 110);
-
     ctx.fillStyle = '#14171A';
     ctx.fillRect(dx, dy, 48, 82);
     ctx.strokeStyle = sh.accentColor;
     ctx.lineWidth = 2;
     ctx.strokeRect(dx, dy, 48, 82);
-
-    // OPEN sign above door
     ctx.fillStyle = '#111315';
     ctx.fillRect(dx - 4, dy - 20, 56, 16);
     ctx.strokeStyle = sh.accentColor;
-    ctx.lineWidth = 1;
     ctx.strokeRect(dx - 4, dy - 20, 56, 16);
     ctx.fillStyle = sh.accentColor;
     ctx.font = '700 10px "Barlow Condensed", sans-serif';
@@ -1174,20 +1584,16 @@ export function renderWorld(
     ctx.fillText('SHOP OPEN', sh.townX, dy - 9);
   }
 
-  // 5. Platforms
+  // Platforms
   for (const pl of world.platforms) {
     if (pl.crumbled) continue;
     if (pl.x + pl.w < camX - 40 || pl.x > camX + viewW + 40) continue;
 
-    if (pl.kind === 'GROUND') {
-      ctx.fillStyle = '#1D2024';
+    if (pl.kind === 'GROUND' || pl.kind === 'TUNNEL') {
+      ctx.fillStyle = pl.kind === 'TUNNEL' ? '#1A1E24' : '#1D2024';
       ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
       ctx.fillStyle = '#333840';
       ctx.fillRect(pl.x, pl.y, pl.w, 8);
-      ctx.fillStyle = '#856A36';
-      for (let d = pl.x + 20; d < pl.x + pl.w - 40; d += 85) {
-        ctx.fillRect(d, pl.y + 12, 34, 3);
-      }
     } else if (pl.kind === 'CONCRETE') {
       ctx.fillStyle = '#373D45';
       ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
@@ -1197,9 +1603,6 @@ export function renderWorld(
       const shakeX = pl.crumbleTimer ? (Math.random() - 0.5) * 4 : 0;
       ctx.fillStyle = pl.crumbleTimer ? '#92400E' : '#57534E';
       ctx.fillRect(pl.x + shakeX, pl.y, pl.w, pl.h);
-      ctx.strokeStyle = '#292524';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(pl.x + shakeX, pl.y, pl.w, pl.h);
     } else if (pl.kind === 'VEHICLE') {
       ctx.fillStyle = '#6B7280';
       ctx.fillRect(pl.x, pl.y, pl.w, 6);
@@ -1208,32 +1611,62 @@ export function renderWorld(
       ctx.fillRect(pl.x, pl.y, pl.w, 6);
       ctx.fillStyle = '#2D3238';
       ctx.fillRect(pl.x, pl.y + 6, pl.w, 6);
-      ctx.fillStyle = '#6B7280';
-      for (let r = pl.x + 8; r < pl.x + pl.w - 4; r += 26) {
-        ctx.fillRect(r, pl.y - 10, 2, 10);
-      }
-      ctx.fillRect(pl.x, pl.y - 10, pl.w, 2);
     }
   }
 
-  // 6. Hazards
+  // Searchable Loot Containers (Rarity colored!)
+  for (const c of world.containers) {
+    if (c.x < camX - 60 || c.x > camX + viewW + 60) continue;
+    const rMeta = RARITY_META[c.rarity];
+    const cw = 32;
+    const ch = 36;
+    const cx = c.x - cw / 2;
+    const cy = c.y - ch;
+
+    ctx.fillStyle = c.searched ? '#27272A' : '#1E293B';
+    ctx.fillRect(cx, cy, cw, ch);
+    ctx.strokeStyle = c.searched ? '#52525B' : rMeta.border;
+    ctx.lineWidth = c.searched ? 1.5 : 2.5;
+    ctx.strokeRect(cx, cy, cw, ch);
+
+    if (!c.searched) {
+      ctx.fillStyle = rMeta.color;
+      ctx.font = '700 9px "Barlow Condensed", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(rMeta.label.toUpperCase(), c.x, cy - 6);
+    }
+  }
+
+  // Loose Supply Nodes (with Rarity border!)
+  for (const s of world.supplies) {
+    if (s.collected) continue;
+    if (s.x < camX - 40 || s.x > camX + viewW + 40) continue;
+    const bob = Math.sin(now * 3.2 + s.bobOffset) * 3.5;
+    const rMeta = RARITY_META[s.rarity];
+
+    ctx.fillStyle = '#181B1E';
+    ctx.fillRect(s.x - 13, s.y - 12 + bob, 26, 22);
+    ctx.strokeStyle = rMeta.border;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(s.x - 13, s.y - 12 + bob, 26, 22);
+
+    ctx.fillStyle = rMeta.color;
+    ctx.font = '700 9px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(s.kind.slice(0, 4), s.x, s.y + 2 + bob);
+  }
+
+  // Hazards & Enemies
   for (const h of world.hazards) {
     if (h.x + h.w < camX - 60 || h.x > camX + viewW + 60) continue;
 
     if (h.kind === 'RAD_POOL') {
-      const glow = ctx.createLinearGradient(h.x, h.y - 18, h.x, h.y + h.h);
-      glow.addColorStop(0, 'rgba(132, 204, 22, 0)');
-      glow.addColorStop(1, 'rgba(132, 204, 22, 0.35)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(h.x - 6, h.y - 18, h.w + 12, h.h + 18);
-
       ctx.fillStyle = '#65A30D';
       ctx.fillRect(h.x, h.y + 2, h.w, h.h - 2);
       ctx.fillStyle = '#BEF264';
       for (let b = 0; b < 4; b++) {
         const bx = h.x + ((b * 37 + now * 22) % (h.w - 10));
-        const by = h.y + 4 + Math.sin(now * 5 + b) * 2;
-        ctx.fillRect(bx, by, 5, 3);
+        ctx.fillRect(bx, h.y + 4, 5, 3);
       }
     } else if (h.kind === 'STEAM_VENT') {
       ctx.fillStyle = '#475569';
@@ -1242,32 +1675,41 @@ export function renderWorld(
       ctx.fillRect(h.x + 12, GROUND_Y - 12, 12, 4);
     } else if ((h.hp ?? 0) > 0) {
       const stunned = (h.stunTimer ?? 0) > 0;
-      if (h.kind === 'FERAL_HOUND') {
-        ctx.save();
-        ctx.translate(h.x + h.w / 2, h.y + h.h / 2);
-        ctx.scale(h.facing ?? 1, 1);
-        ctx.fillStyle = stunned ? '#9CA3AF' : '#7F1D1D';
+      ctx.save();
+      ctx.translate(h.x + h.w / 2, h.y + h.h / 2);
+      ctx.scale(h.facing ?? 1, 1);
+
+      if (h.kind === 'FERAL_HOUND' || h.kind === 'TUNNEL_CRAWLER') {
+        ctx.fillStyle = stunned
+          ? '#9CA3AF'
+          : h.kind === 'TUNNEL_CRAWLER'
+          ? '#4C1D95'
+          : '#7F1D1D';
         ctx.fillRect(-17, -8, 30, 16);
         ctx.fillRect(8, -13, 12, 11);
-        ctx.fillStyle = '#FBBF24';
+        ctx.fillStyle = h.kind === 'TUNNEL_CRAWLER' ? '#38BDF8' : '#FBBF24';
         ctx.fillRect(15, -10, 3, 3);
-        const stride = Math.sin(now * 14) * 4;
-        ctx.fillStyle = '#450A0A';
-        ctx.fillRect(-13 + stride, 8, 4, 7);
-        ctx.fillRect(6 - stride, 8, 4, 7);
-        ctx.restore();
+      } else if (h.kind === 'SPITTER_MUTANT') {
+        ctx.fillStyle = stunned ? '#9CA3AF' : '#365314';
+        ctx.fillRect(-10, -14, 20, 28);
+        ctx.fillStyle = '#A3E635';
+        ctx.fillRect(-8, -21, 16, 10);
+      } else if (h.kind === 'RAIDER_BRUTE') {
+        ctx.fillStyle = stunned ? '#9CA3AF' : '#1E3A8A';
+        ctx.fillRect(-13, -16, 26, 32);
+        ctx.fillStyle = '#991B1B';
+        ctx.fillRect(-10, -24, 20, 10);
+        ctx.fillStyle = '#F87171';
+        ctx.fillRect(4, -20, 5, 3);
       } else {
-        ctx.save();
-        ctx.translate(h.x + h.w / 2, h.y + h.h / 2);
-        ctx.scale(h.facing ?? 1, 1);
+        // ASH_STALKER
         ctx.fillStyle = stunned ? '#9CA3AF' : '#3F3F46';
         ctx.fillRect(-11, -14, 22, 30);
         ctx.fillStyle = '#84CC16';
         ctx.fillRect(3, -19, 4, 4);
-        ctx.fillStyle = '#27272A';
-        ctx.fillRect(-10, -22, 20, 10);
-        ctx.restore();
       }
+      ctx.restore();
+
       if ((h.hp ?? 0) < (h.maxHp ?? 1)) {
         ctx.fillStyle = '#111315';
         ctx.fillRect(h.x, h.y - 8, h.w, 4);
@@ -1277,64 +1719,42 @@ export function renderWorld(
     }
   }
 
-  // 7. Supply Crates
-  const supplyColors: Record<SupplyKind, {bg: string; fg: string; tag: string}> = {
-    FOOD: {bg: '#B45309', fg: '#FDE68A', tag: 'FOOD'},
-    WATER: {bg: '#0F766E', fg: '#99F6E4', tag: 'H2O'},
-    MEDKIT: {bg: '#B91C1C', fg: '#FEE2E2', tag: 'MED'},
-    RAD_AWAY: {bg: '#4D7C0F', fg: '#ECFCCB', tag: 'RAD'},
-    FUEL: {bg: '#A16207', fg: '#FEF08A', tag: 'FUEL'},
-    SCRAP: {bg: '#475569', fg: '#E2E8F0', tag: 'PART'},
-  };
-
-  for (const s of world.supplies) {
-    if (s.collected) continue;
-    if (s.x < camX - 40 || s.x > camX + viewW + 40) continue;
-    const bob = Math.sin(now * 3.2 + s.bobOffset) * 3.5;
-    const style = supplyColors[s.kind];
-
-    ctx.fillStyle = style.bg;
-    ctx.fillRect(s.x - 13, s.y - 12 + bob, 26, 22);
-    ctx.strokeStyle = style.fg;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(s.x - 13, s.y - 12 + bob, 26, 22);
-
-    ctx.fillStyle = style.fg;
-    ctx.font = '700 9px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(style.tag, s.x, s.y + 2 + bob);
+  // Projectiles
+  for (const pr of world.projectiles) {
+    ctx.fillStyle = pr.color;
+    ctx.beginPath();
+    ctx.arc(pr.x, pr.y, pr.radius, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // 8. Survivors
+  // Survivors
   for (const s of world.survivors) {
     if (s.status === 'IN_BUNKER') continue;
     if (s.x < camX - 60 || s.x > camX + viewW + 60) continue;
-
     if (s.status === 'STRANDED') {
       const pulse = 0.5 + 0.5 * Math.sin(now * 4);
       ctx.fillStyle = `rgba(52, 211, 153, ${0.22 + pulse * 0.25})`;
       ctx.beginPath();
       ctx.arc(s.x + s.w / 2, s.y - 14, 11 + pulse * 4, 0, Math.PI * 2);
       ctx.fill();
-
       ctx.fillStyle = '#34D399';
       ctx.font = '700 10px "Barlow Condensed", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('HELP!', s.x + s.w / 2, s.y - 11);
     }
-
     ctx.fillStyle = s.coatColor;
     ctx.fillRect(s.x + 3, s.y + 12, s.w - 6, 18);
     ctx.fillStyle = '#E7C6A5';
     ctx.fillRect(s.x + 5, s.y + 1, s.w - 10, 11);
     ctx.fillStyle = '#1F2937';
-    const step = Math.abs(s.vx) > 20 ? Math.sin(now * 12) * 3 : 0;
-    ctx.fillRect(s.x + 5, s.y + 30, 5, 8 + step);
-    ctx.fillRect(s.x + 14, s.y + 30, 5, 8 - step);
+    ctx.fillRect(s.x + 5, s.y + 30, 5, 8);
+    ctx.fillRect(s.x + 14, s.y + 30, 5, 8);
   }
 
-  // 9. Player
+  // Player (Outfit-colored!)
   const p = world.player;
+  const outfit = OUTFITS[p.equippedOutfit];
+  const weapon = WEAPONS[p.equippedWeapon];
   const flashInvuln = p.invulnTimer > 0 && Math.floor(now * 16) % 2 === 0;
   if (!flashInvuln) {
     ctx.save();
@@ -1343,11 +1763,11 @@ export function renderWorld(
 
     ctx.fillStyle = '#5C4D3C';
     ctx.fillRect(-15, -8, 8, 18);
-    ctx.fillStyle = '#D97706';
+    ctx.fillStyle = outfit.jacketColor;
     ctx.fillRect(-8, -8, 16, 19);
     ctx.fillStyle = '#374151';
     ctx.fillRect(-7, -21, 15, 13);
-    ctx.fillStyle = '#38BDF8';
+    ctx.fillStyle = outfit.visorColor;
     ctx.fillRect(1, -18, 7, 5);
     const legSwing =
       Math.abs(p.vx) > 20 && p.onGround ? Math.sin(p.animTime * 4) * 5 : 0;
@@ -1355,22 +1775,25 @@ export function renderWorld(
     ctx.fillRect(-6 + legSwing, 11, 5, 10);
     ctx.fillRect(2 - legSwing, 11, 5, 10);
 
-    if (p.attackTimer > 0) {
-      const reach = 38 + world.upgrades.crowbarLevel * 8;
-      ctx.strokeStyle = '#FBBF24';
+    // Weapon swing/aim flash
+    if (p.attackTimer > 0 && weapon.kind === 'MELEE') {
+      const reach = weapon.reach - 8;
+      ctx.strokeStyle = weapon.color;
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(8, 0, reach - 8, -0.7, 0.85);
+      ctx.arc(8, 0, reach, -0.7, 0.85);
       ctx.stroke();
-
-      ctx.fillStyle = '#CBD5E1';
-      ctx.fillRect(8, -4, reach - 10, 4);
+      ctx.fillStyle = weapon.color;
+      ctx.fillRect(8, -4, reach, 4);
+    } else if (weapon.kind === 'RANGED') {
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(6, -3, 14, 5);
     }
 
     ctx.restore();
   }
 
-  // 10. Particles & Floating Texts
+  // Particles & Floating Texts
   for (const pt of world.particles) {
     ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
     ctx.fillStyle = pt.color;
@@ -1387,15 +1810,14 @@ export function renderWorld(
   }
   ctx.globalAlpha = 1;
 
-  // Interactive prompt over player when near Built Bunker / Build Site / Shop
   if (world.activeInteraction) {
     const ix = p.x + p.w / 2;
     const iy = p.y - 24;
     ctx.fillStyle = 'rgba(17, 19, 21, 0.9)';
-    ctx.fillRect(ix - 78, iy - 18, 156, 22);
+    ctx.fillRect(ix - 80, iy - 18, 160, 22);
     ctx.strokeStyle = '#E59838';
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(ix - 78, iy - 18, 156, 22);
+    ctx.strokeRect(ix - 80, iy - 18, 160, 22);
     ctx.fillStyle = '#FDE68A';
     ctx.font = '700 11px "Barlow Condensed", sans-serif';
     ctx.textAlign = 'center';

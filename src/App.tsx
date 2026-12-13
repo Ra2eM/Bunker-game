@@ -13,11 +13,13 @@ import {BackpackModal} from './components/BackpackModal';
 import {BuildBunkerModal} from './components/BuildBunkerModal';
 import {BunkerModal} from './components/BunkerModal';
 import {HudOverlay} from './components/HudOverlay';
-import {ShopModal} from './components/ShopModal';
+import {ShopListing, ShopModal} from './components/ShopModal';
 import {TitleScreen} from './components/TitleScreen';
 import {TouchControls} from './components/TouchControls';
+import {WardrobeModal} from './components/WardrobeModal';
 import {
   buildHudSnapshot,
+  cycleWeapon,
   renderWorld,
   setToast,
   startNextDay,
@@ -26,6 +28,7 @@ import {
   VIRTUAL_HEIGHT,
 } from './game/engine';
 import {enterBunkerScene} from './game/interiors';
+import {OUTFITS, WEAPONS} from './game/items';
 import {sound} from './game/sound';
 import {
   clearActiveSave,
@@ -39,8 +42,10 @@ import {
   GameScreen,
   HudSnapshot,
   InputState,
+  OutfitId,
   ShopId,
   SupplyKind,
+  WeaponId,
   WorldState,
 } from './game/types';
 import {addSupply, createInitialWorld} from './game/world';
@@ -60,6 +65,7 @@ export default function App() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fullscreenHint, setFullscreenHint] = useState<string | null>(null);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [touchRunActive, setTouchRunActive] = useState(false);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pauseFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -69,6 +75,7 @@ export default function App() {
     left: false,
     right: false,
     jump: false,
+    sprint: false,
     jumpJustPressed: false,
     attackJustPressed: false,
     interactJustPressed: false,
@@ -262,6 +269,7 @@ export default function App() {
             screen === 'BACKPACK' ||
             screen === 'SHOP' ||
             screen === 'BUILD_BUNKER' ||
+            screen === 'WARDROBE' ||
             screen === 'BUNKER')
         ) {
           setScreen('PLAYING');
@@ -280,18 +288,18 @@ export default function App() {
 
       if (code === 'ArrowLeft' || code === 'KeyA') inp.left = true;
       if (code === 'ArrowRight' || code === 'KeyD') inp.right = true;
+      if (code === 'ShiftLeft' || code === 'ShiftRight') inp.sprint = true;
       if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW') {
         if (!inp.jump) inp.jumpJustPressed = true;
         inp.jump = true;
         e.preventDefault();
       }
-      if (
-        code === 'KeyF' ||
-        code === 'KeyJ' ||
-        code === 'ShiftLeft' ||
-        code === 'ShiftRight'
-      ) {
+      if (code === 'KeyF' || code === 'KeyJ' || code === 'Enter') {
         inp.attackJustPressed = true;
+      }
+      if (code === 'KeyQ') {
+        cycleWeapon(worldRef.current);
+        setHud(buildHudSnapshot(worldRef.current));
       }
       if (code === 'KeyE') {
         inp.interactJustPressed = true;
@@ -313,6 +321,9 @@ export default function App() {
       const code = e.code;
       if (code === 'ArrowLeft' || code === 'KeyA') inp.left = false;
       if (code === 'ArrowRight' || code === 'KeyD') inp.right = false;
+      if (code === 'ShiftLeft' || code === 'ShiftRight') {
+        inp.sprint = touchRunActive;
+      }
       if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW') {
         inp.jump = false;
       }
@@ -324,7 +335,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [screen, openBackpack]);
+  }, [screen, openBackpack, touchRunActive]);
 
   // Main 60fps Game Loop
   useEffect(() => {
@@ -372,6 +383,26 @@ export default function App() {
               setActiveBuildBunkerId(bunkerId);
               setModalVersion((v) => v + 1);
               setScreen('BUILD_BUNKER');
+            },
+            onOpenWardrobeModal: () => {
+              saveWorld(worldRef.current);
+              setModalVersion((v) => v + 1);
+              setScreen('WARDROBE');
+            },
+            onTriggerSurvivorPerk: (survivorId) => {
+              handleTriggerSurvivorPerk(survivorId);
+            },
+            onRepairCrisis: () => {
+              handleRepairCrisis();
+            },
+            onUseCafeteria: () => {
+              handleUseCafeteria();
+            },
+            onUseMedbay: () => {
+              handleUseMedbay();
+            },
+            onRechargeSuit: () => {
+              handleRechargeSuit();
             },
             onGameOver: (reason) => {
               worldRef.current.causeOfDeath = reason;
@@ -516,15 +547,235 @@ export default function App() {
     setScreen('PLAYING');
   };
 
+  // Room & NPC actions inside Bunker
+  const handleRechargeSuit = () =>
+    mutateWorld((w) => {
+      if (w.crisis?.kind === 'GENERATOR') {
+        setToast(w, 'Generator Fault! Repair the Generator Room before recharging suits.', 3.5);
+        return;
+      }
+      w.player.suitCharge = 100;
+      sound.playPickup(true);
+      setToast(w, 'Radiation Suit battery charged to 100%!', 2.6);
+    });
+
+  const handleUseCafeteria = () =>
+    mutateWorld((w) => {
+      const p = w.player;
+      let ate = false;
+      let drank = false;
+      if (w.bunkerSupplies.food > 0 && (p.hunger < 100 || p.hp < p.maxHp)) {
+        w.bunkerSupplies.food -= 1;
+        p.hunger = Math.min(100, p.hunger + 45);
+        p.hp = Math.min(p.maxHp, p.hp + 15);
+        ate = true;
+      }
+      if (w.bunkerSupplies.water > 0 && p.radiation > 0) {
+        w.bunkerSupplies.water -= 1;
+        p.radiation = Math.max(0, p.radiation - 15);
+        drank = true;
+      }
+      if (ate || drank) {
+        sound.playPickup(false);
+        setToast(
+          w,
+          `Cafeteria meal served! Hunger ${Math.round(p.hunger)}% · HP ${Math.ceil(p.hp)}.`,
+          2.8
+        );
+      } else if (w.bunkerSupplies.food <= 0) {
+        setToast(w, 'Cafeteria food stocks empty! Scavenge or buy food.', 2.8);
+      } else {
+        setToast(w, 'You are already full and healthy.', 2.2);
+      }
+    });
+
+  const handleUseMedbay = () =>
+    mutateWorld((w) => {
+      const p = w.player;
+      const freeDoc = w.survivors.some(
+        (s) => s.status === 'IN_BUNKER' && (s.id === 'surv_1' || s.id === 'surv_4')
+      );
+      if (p.hp >= p.maxHp && p.radiation <= 0) {
+        setToast(w, 'Medical Bay scan clear—no treatment needed.', 2.4);
+        return;
+      }
+      if (freeDoc) {
+        p.hp = Math.min(p.maxHp, p.hp + 45);
+        p.radiation = Math.max(0, p.radiation - 45);
+        sound.playPickup(true);
+        setToast(w, 'Bunker medical staff treated your wounds & radiation free of charge!', 3.2);
+        return;
+      }
+      let used = false;
+      if (p.hp < p.maxHp && w.bunkerSupplies.medkit > 0) {
+        w.bunkerSupplies.medkit -= 1;
+        p.hp = Math.min(p.maxHp, p.hp + 55);
+        used = true;
+      }
+      if (p.radiation > 0 && w.bunkerSupplies.radAway > 0) {
+        w.bunkerSupplies.radAway -= 1;
+        p.radiation = Math.max(0, p.radiation - 55);
+        used = true;
+      }
+      if (used) {
+        sound.playPickup(true);
+        setToast(w, 'Medical Bay treatment complete.', 2.5);
+      } else {
+        setToast(w, 'Need Medkit or Rad-Away in bunker storage (or rescue Nurse Elena / Dr. Lin).', 3.4);
+      }
+    });
+
+  const handleRepairCrisis = () =>
+    mutateWorld((w) => {
+      const c = w.crisis;
+      if (!c) return;
+      const discount = w.survivors.some(
+        (s) => s.status === 'IN_BUNKER' && (s.id === 'surv_5' || s.id === 'surv_10')
+      )
+        ? 1
+        : 0;
+      const needScrap = Math.max(1, c.scrapCost - discount);
+      const needFuel = c.fuelCost;
+
+      if (
+        w.bunkerSupplies.scrap + w.backpack.scrap < needScrap ||
+        w.bunkerSupplies.fuel + w.backpack.fuel < needFuel
+      ) {
+        setToast(
+          w,
+          `Need ${needScrap} Scrap & ${needFuel} Fuel to repair ${c.title}!`,
+          3.4
+        );
+        return;
+      }
+
+      const deduct = (key: 'scrap' | 'fuel', amount: number) => {
+        const fromB = Math.min(w.bunkerSupplies[key], amount);
+        w.bunkerSupplies[key] -= fromB;
+        w.backpack[key] = Math.max(0, w.backpack[key] - (amount - fromB));
+      };
+
+      deduct('scrap', needScrap);
+      deduct('fuel', needFuel);
+      w.crisis = null;
+      sound.playBunkerDoor();
+      setToast(w, `${c.title} repaired! All bunker systems back online.`, 3.8);
+    });
+
+  const handleTriggerSurvivorPerk = (survivorId: string) =>
+    mutateWorld((w) => {
+      const s = w.survivors.find((x) => x.id === survivorId);
+      if (!s || s.status !== 'IN_BUNKER') return;
+      if (s.helpedToday) {
+        setToast(w, `${s.name}: "Already helped you today—stay safe out there!"`, 2.6);
+        return;
+      }
+
+      s.helpedToday = true;
+      const p = w.player;
+      let msg = '';
+
+      switch (s.id) {
+        case 'surv_1': // Elena - Field Nurse
+        case 'surv_4': // Dr. Lin - Surgeon
+          p.hp = Math.min(p.maxHp, p.hp + 35);
+          p.radiation = Math.max(0, p.radiation - 30);
+          msg = `${s.name} healed +35 HP & cleared -30% Radiation!`;
+          break;
+        case 'surv_2': // Mateo - Scout
+          p.ammo += 2;
+          w.caps += 6;
+          msg = `${s.name} handed you +2 Ammo & +6 Caps!`;
+          break;
+        case 'surv_3': // Nora - Grocer
+          w.bunkerSupplies.food += 1;
+          p.hunger = Math.min(100, p.hunger + 30);
+          msg = `${s.name} served warm rations (+30 Hunger & +1 Food)!`;
+          break;
+        case 'surv_5': // Old Hank - Mechanic
+          w.bunkerSupplies.scrap += 2;
+          msg = `${s.name} salvaged +2 Scrap for bunker repairs!`;
+          break;
+        case 'surv_6': // Priya - Botanist
+          w.bunkerSupplies.water += 2;
+          p.radiation = Math.max(0, p.radiation - 15);
+          msg = `${s.name} purified +2 Water & gave herbal detox!`;
+          break;
+        case 'surv_7': // Marcus - Paramedic
+          w.bunkerSupplies.medkit += 1;
+          w.bunkerSupplies.radAway += 1;
+          msg = `${s.name} stocked +1 Medkit & +1 Rad-Away!`;
+          break;
+        case 'surv_8': { // Sofia - Radio Tech
+          const missing = w.survivors.filter((m) => m.status === 'STRANDED');
+          const unsearched = w.containers.filter(
+            (c) => !c.searched && (c.rarity === 'RARE' || c.rarity === 'EPIC')
+          );
+          if (missing.length > 0) {
+            const target = missing[0];
+            msg = `Sofia's scanner: ${target.name} signal detected at ${target.district}!`;
+          } else if (unsearched.length > 0) {
+            msg = `Sofia's scanner: ${unsearched.length} Rare/Epic containers remain in town!`;
+          } else {
+            w.caps += 10;
+            msg = `Sofia intercepted a stash code (+10 Caps)!`;
+          }
+          break;
+        }
+        case 'surv_9': // Capt. Reyes
+          p.ammo += 4;
+          msg = `${s.name} gave you +4 Ammo for your guns!`;
+          break;
+        case 'surv_10': // Maya - Rail Engineer
+          p.suitCharge = Math.min(100, p.suitCharge + 40);
+          w.bunkerSupplies.fuel += 2;
+          msg = `${s.name} boosted Suit Charge +40% & added +2 Fuel!`;
+          break;
+        default:
+          w.caps += 5;
+          msg = `${s.name} gave you +5 Caps.`;
+      }
+
+      s.interiorSpeech = 'Glad to help!';
+      s.interiorSpeechTimer = 2.8;
+      sound.playPickup(true);
+      setToast(w, msg, 4.5);
+    });
+
+  // Equip Weapons & Outfits
+  const handleEquipWeapon = (weaponId: WeaponId) =>
+    mutateWorld((w) => {
+      if (!w.player.ownedWeapons.includes(weaponId)) return;
+      w.player.equippedWeapon = weaponId;
+      sound.playPickup(false);
+      setToast(w, `Equipped ${WEAPONS[weaponId].name}`, 2.4);
+    });
+
+  const handleEquipOutfit = (outfitId: OutfitId) =>
+    mutateWorld((w) => {
+      if (!w.player.ownedOutfits.includes(outfitId)) return;
+      w.player.equippedOutfit = outfitId;
+      const outfit = OUTFITS[outfitId];
+      w.player.maxHp = 100 + outfit.maxHpBonus;
+      w.player.hp = Math.min(w.player.hp, w.player.maxHp);
+      sound.playPickup(true);
+      setToast(w, `Wearing ${outfit.name}`, 2.6);
+    });
+
   // Backpack item actions
   const handleUseBackpackItem = (
-    kind: 'FOOD' | 'WATER' | 'MEDKIT' | 'RAD_AWAY'
+    kind: 'FOOD' | 'WATER' | 'MEDKIT' | 'RAD_AWAY' | 'FUEL_CHARGE'
   ) =>
     mutateWorld((w) => {
       const p = w.player;
-      if (kind === 'FOOD' && w.backpack.food > 0 && p.hp < p.maxHp) {
+      if (
+        kind === 'FOOD' &&
+        w.backpack.food > 0 &&
+        (p.hunger < 100 || p.hp < p.maxHp)
+      ) {
         w.backpack.food -= 1;
-        p.hp = Math.min(p.maxHp, p.hp + 20);
+        p.hunger = Math.min(100, p.hunger + 35);
+        p.hp = Math.min(p.maxHp, p.hp + 15);
         sound.playPickup(false);
       } else if (
         kind === 'WATER' &&
@@ -547,6 +798,15 @@ export default function App() {
         w.backpack.radAway -= 1;
         p.radiation = Math.max(0, p.radiation - 45);
         sound.playPickup(true);
+      } else if (
+        kind === 'FUEL_CHARGE' &&
+        w.backpack.fuel > 0 &&
+        p.suitCharge < 100
+      ) {
+        w.backpack.fuel -= 1;
+        p.suitCharge = Math.min(100, p.suitCharge + 40);
+        sound.playPickup(true);
+        setToast(w, 'Fuel Cell used! Suit Battery +40%.', 2.5);
       }
     });
 
@@ -575,12 +835,46 @@ export default function App() {
     });
 
   // Shop buy & sell
-  const handleShopBuy = (kind: SupplyKind, price: number, amount: number) =>
+  const handleBuyShopListing = (listing: ShopListing) =>
     mutateWorld((w) => {
-      if (w.caps < price) return;
-      w.caps -= price;
-      addSupply(w.backpack, kind, amount);
-      sound.playPickup(kind === 'MEDKIT' || kind === 'RAD_AWAY');
+      if (w.caps < listing.buyPrice) return;
+      if (listing.kind === 'SUPPLY') {
+        w.caps -= listing.buyPrice;
+        addSupply(w.backpack, listing.supplyKind, listing.amount);
+        sound.playPickup(
+          listing.supplyKind === 'MEDKIT' || listing.supplyKind === 'RAD_AWAY'
+        );
+      } else if (listing.kind === 'AMMO') {
+        w.caps -= listing.buyPrice;
+        w.player.ammo += listing.amount;
+        sound.playPickup(false);
+      } else if (listing.kind === 'SUIT_CELL') {
+        w.caps -= listing.buyPrice;
+        w.player.suitCharge = Math.min(
+          100,
+          w.player.suitCharge + listing.chargeAmount
+        );
+        sound.playPickup(true);
+      } else if (listing.kind === 'WEAPON') {
+        if (w.player.ownedWeapons.includes(listing.weaponId)) return;
+        w.caps -= listing.buyPrice;
+        w.player.ownedWeapons.push(listing.weaponId);
+        w.player.equippedWeapon = listing.weaponId;
+        if (WEAPONS[listing.weaponId].kind === 'RANGED') {
+          w.player.ammo += 6;
+        }
+        sound.playPickup(true);
+        setToast(w, `Bought & equipped ${WEAPONS[listing.weaponId].name}!`, 3);
+      } else if (listing.kind === 'OUTFIT') {
+        if (w.player.ownedOutfits.includes(listing.outfitId)) return;
+        w.caps -= listing.buyPrice;
+        w.player.ownedOutfits.push(listing.outfitId);
+        w.player.equippedOutfit = listing.outfitId;
+        w.player.maxHp = 100 + OUTFITS[listing.outfitId].maxHpBonus;
+        w.player.suitCharge = 100;
+        sound.playPickup(true);
+        setToast(w, `Bought & equipped ${OUTFITS[listing.outfitId].name}!`, 3);
+      }
     });
 
   const handleShopSell = (kind: SupplyKind, price: number) =>
@@ -649,6 +943,7 @@ export default function App() {
   const canFieldMed =
     (hud.hp < hud.maxHp &&
       (hud.backpack.medkit > 0 || hud.backpack.food > 0)) ||
+    (hud.hunger < 65 && hud.backpack.food > 0) ||
     (hud.radiation >= 15 && hud.backpack.radAway > 0);
 
   const buildTargetSite = worldRef.current.bunkers.find(
@@ -689,6 +984,11 @@ export default function App() {
                 }}
                 onToggleFullscreen={toggleFullscreen}
                 onOpenBackpack={openBackpack}
+                onCycleWeapon={() => {
+                  sound.unlock();
+                  cycleWeapon(worldRef.current);
+                  setHud(buildHudSnapshot(worldRef.current));
+                }}
                 onTriggerInteraction={() => {
                   sound.unlock();
                   inputRef.current.interactJustPressed = true;
@@ -706,6 +1006,16 @@ export default function App() {
                   interactionLabel={hud.interaction?.label ?? null}
                   canFieldMed={canFieldMed && hud.scene === 'TOWN'}
                   showAttack={hud.scene === 'TOWN'}
+                  equippedWeapon={hud.equippedWeapon}
+                  ownedWeaponCount={hud.ownedWeapons.length}
+                  ammo={hud.ammo}
+                  isRunning={touchRunActive}
+                  onSprintToggle={() => {
+                    sound.unlock();
+                    const next = !touchRunActive;
+                    setTouchRunActive(next);
+                    inputRef.current.sprint = next;
+                  }}
                   onMoveChange={(dir) => {
                     sound.unlock();
                     inputRef.current.left = dir === -1;
@@ -721,6 +1031,11 @@ export default function App() {
                   onAttack={() => {
                     sound.unlock();
                     inputRef.current.attackJustPressed = true;
+                  }}
+                  onCycleWeapon={() => {
+                    sound.unlock();
+                    cycleWeapon(worldRef.current);
+                    setHud(buildHudSnapshot(worldRef.current));
                   }}
                   onInteract={() => {
                     sound.unlock();
@@ -742,6 +1057,18 @@ export default function App() {
               world={worldRef.current}
               onUseItem={handleUseBackpackItem}
               onDropItem={handleDropBackpackItem}
+              onEquipWeapon={handleEquipWeapon}
+              onEquipOutfit={handleEquipOutfit}
+              onClose={() => setScreen('PLAYING')}
+            />
+          )}
+
+          {screen === 'WARDROBE' && (
+            <WardrobeModal
+              key={modalVersion}
+              world={worldRef.current}
+              onEquipOutfit={handleEquipOutfit}
+              onRechargeSuit={handleRechargeSuit}
               onClose={() => setScreen('PLAYING')}
             />
           )}
@@ -751,7 +1078,7 @@ export default function App() {
               key={modalVersion}
               world={worldRef.current}
               shopId={activeShopModalId}
-              onBuy={handleShopBuy}
+              onBuyListing={handleBuyShopListing}
               onSell={handleShopSell}
               onClose={() => setScreen('PLAYING')}
             />
@@ -776,6 +1103,15 @@ export default function App() {
               onHeal={handleHeal}
               onDetox={handleDetox}
               onAutoCare={handleAutoCare}
+              onTriggerPerk={handleTriggerSurvivorPerk}
+              onRepairCrisis={handleRepairCrisis}
+              onRechargeSuit={handleRechargeSuit}
+              onUseCafeteria={handleUseCafeteria}
+              onUseMedbay={handleUseMedbay}
+              onOpenWardrobe={() => {
+                setModalVersion((v) => v + 1);
+                setScreen('WARDROBE');
+              }}
               onUpgrade={handleUpgrade}
               onStartNextDay={handleStartNextDay}
               onExitBunker={() => setScreen('PLAYING')}
@@ -803,7 +1139,7 @@ export default function App() {
                     · Bunkers: {hud.builtBunkersCount}/{hud.totalBunkersCount}
                   </p>
                   <p>
-                    Controls: Move (A/D), Jump (Space), Crowbar (F), Backpack (B), Field Med (H), Interact (E)
+                    Controls: Move (A/D), Run (Shift), Jump (Space), Attack/Fire (F), Swap Weapon (Q), Backpack (B), Med/Eat (H), Interact (E)
                   </p>
                 </div>
 

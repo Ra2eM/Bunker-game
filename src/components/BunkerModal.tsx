@@ -1,10 +1,14 @@
 import {useState} from 'react';
 import {
+  AlertTriangle,
+  BatteryCharging,
   Droplets,
   Flame,
   HeartPulse,
   Radiation,
   ShieldCheck,
+  Shirt,
+  Sparkles,
   Utensils,
   Wrench,
 } from 'lucide-react';
@@ -17,6 +21,12 @@ interface BunkerModalProps {
   onHeal: (id: string) => void;
   onDetox: (id: string) => void;
   onAutoCare: () => void;
+  onTriggerPerk: (id: string) => void;
+  onRepairCrisis: () => void;
+  onRechargeSuit: () => void;
+  onUseCafeteria: () => void;
+  onUseMedbay: () => void;
+  onOpenWardrobe: () => void;
   onUpgrade: (key: 'bootsLevel' | 'maskLevel' | 'packLevel' | 'crowbarLevel') => void;
   onStartNextDay: () => void;
   onExitBunker: () => void;
@@ -38,6 +48,12 @@ export function BunkerModal({
   onHeal,
   onDetox,
   onAutoCare,
+  onTriggerPerk,
+  onRepairCrisis,
+  onRechargeSuit,
+  onUseCafeteria,
+  onUseMedbay,
+  onOpenWardrobe,
   onUpgrade,
   onStartNextDay,
   onExitBunker,
@@ -48,8 +64,24 @@ export function BunkerModal({
   const inBunker = world.survivors.filter((s) => s.status === 'IN_BUNKER');
   const missing = world.survivors.filter((s) => s.status !== 'IN_BUNKER');
   const sup = world.bunkerSupplies;
+  const pack = world.backpack;
 
+  const activeBunker = world.bunkers.find((b) => b.id === world.activeBunkerId);
   const fuelNeeded = 1 + Math.floor(inBunker.length / 4);
+
+  const mechanicDiscount = inBunker.some(
+    (s) => s.id === 'surv_5' || s.id === 'surv_10'
+  )
+    ? 1
+    : 0;
+  const crisisScrapCost = world.crisis
+    ? Math.max(1, world.crisis.scrapCost - mechanicDiscount)
+    : 0;
+  const crisisFuelCost = world.crisis ? world.crisis.fuelCost : 0;
+  const canRepairCrisis =
+    Boolean(world.crisis) &&
+    sup.scrap + pack.scrap >= crisisScrapCost &&
+    sup.fuel + pack.fuel >= crisisFuelCost;
 
   const upgradeItems: Array<{
     key: 'bootsLevel' | 'maskLevel' | 'packLevel' | 'crowbarLevel';
@@ -75,12 +107,12 @@ export function BunkerModal({
     {
       key: 'packLevel',
       name: 'Expedition Pack',
-      desc: '+5 backpack slots & +1 survivor escort limit',
+      desc: '+6 backpack slots & +1 survivor escort limit',
       level: world.upgrades.packLevel,
     },
     {
       key: 'crowbarLevel',
-      name: 'Reinforced Crowbar',
+      name: 'Reinforced Melee',
       desc: 'Higher melee damage and wider strike reach',
       level: world.upgrades.crowbarLevel,
     },
@@ -114,10 +146,10 @@ export function BunkerModal({
           <div className="absolute inset-x-0 bottom-0 p-3 sm:p-4 flex flex-wrap items-end justify-between gap-2">
             <div>
               <p className="text-xs font-mono-tabular text-amber-400">
-                Shelter 04 · Day {world.day}
+                {activeBunker?.name ?? 'Shelter 04'} · Day {world.day}
               </p>
               <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F3EFE6] leading-none">
-                Underground Bunker
+                Bunker Command & Rooms
               </h2>
             </div>
 
@@ -142,6 +174,46 @@ export function BunkerModal({
               </span>
             </div>
           </div>
+        </div>
+
+        {/* Bunker Rooms Quick Strip */}
+        <div className="px-3 sm:px-5 py-2 border-b border-white/10 bg-[#111315] flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onRechargeSuit}
+            disabled={world.crisis?.kind === 'GENERATOR'}
+            className="min-h-[34px] px-2.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 border border-sky-400/35 text-sky-200 text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
+          >
+            <BatteryCharging className="w-3.5 h-3.5" />
+            Suit Dock ({Math.round(world.player.suitCharge)}%)
+          </button>
+
+          <button
+            type="button"
+            onClick={onUseCafeteria}
+            className="min-h-[34px] px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
+          >
+            <Utensils className="w-3.5 h-3.5" />
+            Cafeteria ({Math.round(world.player.hunger)}%)
+          </button>
+
+          <button
+            type="button"
+            onClick={onUseMedbay}
+            className="min-h-[34px] px-2.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-400/35 text-red-200 text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
+          >
+            <HeartPulse className="w-3.5 h-3.5" />
+            Medical Bay ({Math.ceil(world.player.hp)}/{world.player.maxHp})
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenWardrobe}
+            className="min-h-[34px] px-2.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[#E2DDD5] text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
+          >
+            <Shirt className="w-3.5 h-3.5" />
+            Outfits ({world.player.ownedOutfits.length})
+          </button>
         </div>
 
         {/* Navigation tabs + quick actions */}
@@ -182,7 +254,7 @@ export function BunkerModal({
               </button>
             )}
             <span className="hidden sm:inline text-xs font-mono-tabular text-[#9CA3AF]">
-              Overnight cost: {inBunker.length} Food · {inBunker.length} Water ·{' '}
+              Overnight: {inBunker.length} Food · {inBunker.length} Water ·{' '}
               {fuelNeeded} Fuel
             </span>
           </div>
@@ -190,15 +262,43 @@ export function BunkerModal({
 
         {/* Scrollable body */}
         <div className="flex-1 custom-scroll p-3 sm:p-5 space-y-4">
+          {world.crisis && (
+            <div className="bg-red-950/60 border border-red-500/50 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+                <div>
+                  <h3 className="text-sm font-bold text-red-200">
+                    CRITICAL FAILURE: {world.crisis.title}
+                  </h3>
+                  <p className="text-xs text-red-100/80 mt-0.5">
+                    {world.crisis.desc}
+                  </p>
+                  <p className="text-[11px] font-mono-tabular text-amber-300 mt-1">
+                    Repair Cost: {crisisScrapCost} Scrap · {crisisFuelCost} Fuel
+                    {mechanicDiscount > 0 ? ' (Mechanic discount applied)' : ''}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={!canRepairCrisis}
+                onClick={onRepairCrisis}
+                className="min-h-[38px] px-4 rounded-lg bg-red-500 hover:bg-red-400 disabled:bg-white/10 disabled:text-white/35 text-white text-xs font-bold transition whitespace-nowrap"
+              >
+                Repair System
+              </button>
+            </div>
+          )}
+
           {tab === 'SURVIVORS' ? (
             <>
               {inBunker.length === 0 ? (
                 <div className="border border-white/10 rounded-xl p-5 text-center bg-[#14171A]">
                   <p className="text-sm font-semibold text-[#E2DDD5]">
-                    No survivors inside Shelter 04 yet
+                    No survivors inside bunkers yet
                   </p>
                   <p className="text-xs text-[#9CA3AF] mt-1">
-                    Head east into the ruined town, locate stranded townsfolk, and lead them back through the bunker hatch.
+                    Search high rooftops and underground subway tunnels across the town, then guide survivors back inside.
                   </p>
                 </div>
               ) : (
@@ -223,10 +323,20 @@ export function BunkerModal({
                             </p>
                           </div>
                         </div>
-                        <span className="font-mono-tabular text-xs font-semibold text-emerald-400 shrink-0">
-                          HP {s.health}%
-                        </span>
+                        <button
+                          type="button"
+                          disabled={Boolean(s.helpedToday)}
+                          onClick={() => onTriggerPerk(s.id)}
+                          className="min-h-[30px] px-2.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 border border-emerald-400/35 text-emerald-300 text-[11px] font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          {s.helpedToday ? 'Helped Today' : 'Ask Help'}
+                        </button>
                       </div>
+
+                      <p className="text-[11px] text-sky-300/90 bg-sky-500/10 border border-sky-400/20 rounded-md px-2 py-1">
+                        {s.perkDesc}
+                      </p>
 
                       <div className="grid grid-cols-3 gap-2 text-[11px] font-mono-tabular text-[#D6CFC2]">
                         <div>
@@ -272,7 +382,7 @@ export function BunkerModal({
                           type="button"
                           disabled={sup.food <= 0 || s.hunger >= 100}
                           onClick={() => onFeed(s.id)}
-                          className="min-h-[36px] rounded-lg bg-white/5 hover:bg-amber-500/20 disabled:opacity-35 text-[11px] font-semibold text-amber-300 transition"
+                          className="min-h-[34px] rounded-lg bg-white/5 hover:bg-amber-500/20 disabled:opacity-35 text-[11px] font-semibold text-amber-300 transition"
                         >
                           Feed
                         </button>
@@ -280,7 +390,7 @@ export function BunkerModal({
                           type="button"
                           disabled={sup.water <= 0 || s.thirst >= 100}
                           onClick={() => onHydrate(s.id)}
-                          className="min-h-[36px] rounded-lg bg-white/5 hover:bg-teal-500/20 disabled:opacity-35 text-[11px] font-semibold text-teal-300 transition"
+                          className="min-h-[34px] rounded-lg bg-white/5 hover:bg-teal-500/20 disabled:opacity-35 text-[11px] font-semibold text-teal-300 transition"
                         >
                           Water
                         </button>
@@ -288,7 +398,7 @@ export function BunkerModal({
                           type="button"
                           disabled={sup.medkit <= 0 || s.health >= 100}
                           onClick={() => onHeal(s.id)}
-                          className="min-h-[36px] rounded-lg bg-white/5 hover:bg-red-500/20 disabled:opacity-35 text-[11px] font-semibold text-red-300 transition"
+                          className="min-h-[34px] rounded-lg bg-white/5 hover:bg-red-500/20 disabled:opacity-35 text-[11px] font-semibold text-red-300 transition"
                         >
                           Treat
                         </button>
@@ -296,7 +406,7 @@ export function BunkerModal({
                           type="button"
                           disabled={sup.radAway <= 0 || s.radiation <= 0}
                           onClick={() => onDetox(s.id)}
-                          className="min-h-[36px] rounded-lg bg-white/5 hover:bg-lime-500/20 disabled:opacity-35 text-[11px] font-semibold text-lime-300 transition"
+                          className="min-h-[34px] rounded-lg bg-white/5 hover:bg-lime-500/20 disabled:opacity-35 text-[11px] font-semibold text-lime-300 transition"
                         >
                           Detox
                         </button>
@@ -376,7 +486,7 @@ export function BunkerModal({
           <div className="flex items-center gap-2 text-xs text-[#9CA3AF]">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>
-              Your HP is {Math.ceil(world.player.hp)}/{world.player.maxHp}. Next Day heals you & refreshes town crates.
+              HP {Math.ceil(world.player.hp)}/{world.player.maxHp}. Next Day refreshes loot & heals at bunker.
             </span>
           </div>
 
