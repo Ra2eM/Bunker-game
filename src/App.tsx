@@ -404,6 +404,9 @@ export default function App() {
             onRechargeSuit: () => {
               handleRechargeSuit();
             },
+            onSleepBunk: () => {
+              handleSleepBunk();
+            },
             onGameOver: (reason) => {
               worldRef.current.causeOfDeath = reason;
               clearActiveSave();
@@ -540,11 +543,18 @@ export default function App() {
 
   const handleStartNextDay = () => {
     sound.unlock();
-    worldRef.current.scene = 'TOWN';
     startNextDay(worldRef.current);
     saveWorld(worldRef.current);
     setHud(buildHudSnapshot(worldRef.current));
     setScreen('PLAYING');
+  };
+
+  const handleSleepBunk = () => {
+    sound.unlock();
+    startNextDay(worldRef.current);
+    sound.playPickup(true);
+    saveWorld(worldRef.current);
+    setHud(buildHudSnapshot(worldRef.current));
   };
 
   // Room & NPC actions inside Bunker

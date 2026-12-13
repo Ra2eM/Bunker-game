@@ -850,7 +850,8 @@ export function createInitialWorld(): WorldState {
     bunkers: createInitialBunkers(),
     shops: createShops(),
     interior: {
-      playerX: 215,
+      bunkerRoom: 'HALL',
+      playerX: 165,
       playerY: GROUND_Y - 42,
       playerVx: 0,
       playerVy: 0,
@@ -920,11 +921,12 @@ export function createInitialWorld(): WorldState {
     particles: [],
     floatingTexts: [],
     lastMessage:
-      'Welcome to Shelter 04! Explore the bunker rooms, check your Hazmat Suit charge, and exit left into the ruins.',
+      'Welcome to Shelter 04! Walk through the armored doors to visit each room, recharge your Hazmat Suit, and exit left to explore.',
     lastMessageTimer: 6.5,
     cameraX: 0,
     cameraY: 0,
     shakeTimer: 0,
+    transitionTimer: 0,
     totalRescuedAllTime: 0,
     causeOfDeath: null,
     activeInteraction: null,

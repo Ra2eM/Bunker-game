@@ -12,6 +12,14 @@ export type GameScreen =
 
 export type SceneMode = 'TOWN' | 'BUNKER_INTERIOR' | 'SHOP_INTERIOR';
 
+export type BunkerRoomId =
+  | 'HALL'
+  | 'QUARTERS'
+  | 'CAFETERIA'
+  | 'MEDBAY'
+  | 'STORAGE'
+  | 'GENERATOR';
+
 export type ShopId = 'GROCER' | 'PHARMACY' | 'HARDWARE';
 
 export type Rarity = 'COMMON' | 'UNCOMMON' | 'RARE' | 'EPIC';
@@ -287,6 +295,8 @@ export type TownInteraction =
   | {kind: 'ENTER_SHOP'; shopId: ShopId; label: string}
   | {kind: 'SEARCH_CONTAINER'; containerId: string; label: string}
   | {kind: 'EXIT_INTERIOR'; label: string}
+  | {kind: 'ENTER_BUNKER_ROOM'; room: BunkerRoomId; label: string}
+  | {kind: 'SLEEP_BUNK'; label: string}
   | {kind: 'SUIT_DOCK'; label: string}
   | {kind: 'WARDROBE'; label: string}
   | {kind: 'CAFETERIA'; label: string}
@@ -297,6 +307,7 @@ export type TownInteraction =
   | {kind: 'TALK_SURVIVOR'; survivorId: string; label: string};
 
 export interface InteriorState {
+  bunkerRoom?: BunkerRoomId;
   playerX: number;
   playerY: number;
   playerVx: number;
@@ -347,6 +358,7 @@ export interface WorldState {
   cameraX: number;
   cameraY: number;
   shakeTimer: number;
+  transitionTimer?: number;
   totalRescuedAllTime: number;
   causeOfDeath: string | null;
   activeInteraction: TownInteraction | null;

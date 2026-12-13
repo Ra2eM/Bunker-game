@@ -1,6 +1,7 @@
 import {
   enterBunkerScene,
   enterShopScene,
+  getBunkerRoomTitle,
   renderInterior,
   stepInterior,
 } from './interiors';
@@ -296,6 +297,7 @@ export function startNextDay(world: WorldState): {
   });
   world.hazards = createHazards(world.day);
   world.projectiles = [];
+  world.transitionTimer = 0.28;
   world.platforms.forEach((pl) => {
     if (pl.kind === 'CRUMBLE') {
       pl.crumbled = false;
@@ -304,10 +306,28 @@ export function startNextDay(world: WorldState): {
     }
   });
 
+  // Daily radio airdrop crate somewhere in town!
+  const dropZones = [1250, 2180, 3480, 4460, 5880, 6720];
+  const dropX = dropZones[(world.day + Math.floor(Math.random() * dropZones.length)) % dropZones.length];
+  const airdropLootPool: SupplyKind[] = ['MEDKIT', 'RAD_AWAY', 'FOOD', 'FUEL', 'SCRAP'];
+  const dropSupply = airdropLootPool[world.day % airdropLootPool.length];
+  world.containers.push({
+    id: `airdrop_d${world.day}_${Math.floor(Math.random() * 999)}`,
+    x: dropX,
+    y: GROUND_Y,
+    kind: 'SAFE',
+    rarity: world.day >= 3 ? 'EPIC' : 'RARE',
+    searched: false,
+    rewardSupply: dropSupply,
+    rewardAmount: 3,
+    rewardCaps: 15 + world.day * 3,
+    rewardAmmo: 5,
+  });
+
   if (world.crisis) {
     setToast(
       world,
-      `CRITICAL ALERT: ${world.crisis.title}! Repair the Generator/Scrubber Room inside the Bunker!`,
+      `CRITICAL ALERT: ${world.crisis.title}! Enter the Generator Core door inside the Bunker to repair!`,
       6
     );
   } else if (lostSurvivors.length > 0) {
@@ -319,8 +339,8 @@ export function startNextDay(world: WorldState): {
   } else {
     setToast(
       world,
-      `Day ${world.day} begins! ${noraIn || priyaIn ? 'NPCs prepared extra rations.' : ''}`,
-      4.5
+      `Day ${world.day}: Supply Airdrop flare spotted in ${getDistrictName(dropX)}!`,
+      5
     );
   }
 
@@ -408,6 +428,7 @@ export function stepWorld(
     onUseCafeteria: () => void;
     onUseMedbay: () => void;
     onRechargeSuit: () => void;
+    onSleepBunk: () => void;
     onGameOver: (reason: string) => void;
     onVictory: () => void;
   }
@@ -417,6 +438,10 @@ export function stepWorld(
   if (world.lastMessageTimer > 0) {
     world.lastMessageTimer -= clampedDt;
     if (world.lastMessageTimer <= 0) world.lastMessage = null;
+  }
+
+  if (world.transitionTimer && world.transitionTimer > 0) {
+    world.transitionTimer = Math.max(0, world.transitionTimer - clampedDt);
   }
 
   if (world.scene !== 'TOWN') {
@@ -429,6 +454,7 @@ export function stepWorld(
       onUseCafeteria: callbacks.onUseCafeteria,
       onUseMedbay: callbacks.onUseMedbay,
       onRechargeSuit: callbacks.onRechargeSuit,
+      onSleepBunk: callbacks.onSleepBunk,
     });
     return;
   }
@@ -748,11 +774,25 @@ export function stepWorld(
             const capDrop =
               h.kind === 'RAIDER_BRUTE' ? 14 : h.kind === 'ASH_STALKER' ? 9 : 6;
             world.caps += capDrop;
+            p.ammo += 1;
+            const dropPool: SupplyKind[] = ['FOOD', 'WATER', 'SCRAP', 'MEDKIT'];
+            const dropKind =
+              dropPool[Math.floor(Math.random() * dropPool.length)];
+            world.supplies.push({
+              id: `drop_${Date.now()}_${Math.random()}`,
+              x: h.x + h.w / 2,
+              y: h.y + h.h - 14,
+              kind: dropKind,
+              amount: 1,
+              rarity: h.kind === 'RAIDER_BRUTE' ? 'RARE' : 'UNCOMMON',
+              collected: false,
+              bobOffset: Math.random() * 4,
+            });
             addFloatingText(
               world,
               h.x + h.w / 2,
               h.y - 24,
-              `+${capDrop} Caps`,
+              `+${capDrop}c · +1 Ammo`,
               '#FBBF24'
             );
           }
@@ -886,29 +926,56 @@ export function stepWorld(
         }
       }
 
-      // Check player melee strike
+      // Check player melee strike (with Sprint Critical Hit!)
       if (
         (meleeActive || p.attackTimer > 0.1) &&
         weapon.kind === 'MELEE' &&
         (!h.stunTimer || h.stunTimer <= 0.15) &&
         aabb(atkX, atkY, meleeReach, p.h, h.x, h.y, h.w, h.h)
       ) {
-        h.hp = (h.hp ?? 1) - meleeDmg;
+        const isCrit = p.isSprinting || Math.random() < 0.22;
+        const finalDmg = isCrit ? meleeDmg * 2 : meleeDmg;
+        h.hp = (h.hp ?? 1) - finalDmg;
         h.stunTimer = 0.45;
-        h.x += p.facing * meleeKnockback;
+        h.x += p.facing * (isCrit ? meleeKnockback * 1.35 : meleeKnockback);
+        if (isCrit) world.shakeTimer = 0.12;
         sound.playHitEnemy();
-        spawnParticles(world, h.x + h.w / 2, h.y + h.h / 2, 9, weapon.color, 130, 300);
+        spawnParticles(
+          world,
+          h.x + h.w / 2,
+          h.y + h.h / 2,
+          isCrit ? 14 : 9,
+          isCrit ? '#FDE047' : weapon.color,
+          140,
+          300
+        );
         addFloatingText(
           world,
           h.x + h.w / 2,
           h.y - 10,
-          (h.hp ?? 0) <= 0 ? 'KO!' : `-${meleeDmg}`,
-          '#FBBF24'
+          (h.hp ?? 0) <= 0
+            ? 'KO!'
+            : isCrit
+            ? `CRIT -${finalDmg}!`
+            : `-${finalDmg}`,
+          isCrit ? '#FDE047' : '#FBBF24'
         );
         if ((h.hp ?? 0) <= 0) {
           const capDrop =
             h.kind === 'RAIDER_BRUTE' ? 14 : h.kind === 'ASH_STALKER' ? 9 : 6;
           world.caps += capDrop;
+          const dropPool: SupplyKind[] = ['FOOD', 'SCRAP', 'MEDKIT', 'FUEL'];
+          const dropKind = dropPool[Math.floor(Math.random() * dropPool.length)];
+          world.supplies.push({
+            id: `mdrop_${Date.now()}_${Math.random()}`,
+            x: h.x + h.w / 2,
+            y: h.y + h.h - 14,
+            kind: dropKind,
+            amount: 1,
+            rarity: h.kind === 'RAIDER_BRUTE' ? 'RARE' : 'UNCOMMON',
+            collected: false,
+            bobOffset: Math.random() * 4,
+          });
           addFloatingText(
             world,
             h.x + h.w / 2,
@@ -916,10 +983,6 @@ export function stepWorld(
             `+${capDrop} Caps`,
             '#FBBF24'
           );
-          if (sumSupplies(world.backpack) < getBackpackCap(world.upgrades)) {
-            world.backpack.scrap += 1;
-            addFloatingText(world, h.x + h.w / 2, h.y - 38, '+1 Scrap', '#94A3B8');
-          }
           continue;
         }
       }
@@ -1296,7 +1359,8 @@ export function buildHudSnapshot(world: WorldState): HudSnapshot {
   let activeLocationTitle = getDistrictName(p.x, p.y);
   if (world.scene === 'BUNKER_INTERIOR') {
     const b = world.bunkers.find((x) => x.id === world.activeBunkerId);
-    activeLocationTitle = `${b?.name ?? 'Shelter'} · Interior`;
+    const rTitle = getBunkerRoomTitle(world.interior.bunkerRoom ?? 'HALL');
+    activeLocationTitle = `${b?.name ?? 'Shelter'} · ${rTitle}`;
   } else if (world.scene === 'SHOP_INTERIOR') {
     const sh = world.shops.find((x) => x.id === world.activeShopId);
     activeLocationTitle = `${sh?.name ?? 'Shop'} · Inside`;
@@ -1614,7 +1678,7 @@ export function renderWorld(
     }
   }
 
-  // Searchable Loot Containers (Rarity colored!)
+  // Searchable Loot Containers (Rarity colored + Epic/Airdrop flare beam!)
   for (const c of world.containers) {
     if (c.x < camX - 60 || c.x > camX + viewW + 60) continue;
     const rMeta = RARITY_META[c.rarity];
@@ -1622,6 +1686,14 @@ export function renderWorld(
     const ch = 36;
     const cx = c.x - cw / 2;
     const cy = c.y - ch;
+
+    if (!c.searched && (c.rarity === 'EPIC' || c.id.startsWith('airdrop_'))) {
+      const beamGrad = ctx.createLinearGradient(c.x, cy - 160, c.x, cy);
+      beamGrad.addColorStop(0, 'rgba(192, 132, 252, 0)');
+      beamGrad.addColorStop(1, `${rMeta.color}44`);
+      ctx.fillStyle = beamGrad;
+      ctx.fillRect(c.x - 10, cy - 160, 20, 160);
+    }
 
     ctx.fillStyle = c.searched ? '#27272A' : '#1E293B';
     ctx.fillRect(cx, cy, cw, ch);
@@ -1633,7 +1705,11 @@ export function renderWorld(
       ctx.fillStyle = rMeta.color;
       ctx.font = '700 9px "Barlow Condensed", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(rMeta.label.toUpperCase(), c.x, cy - 6);
+      ctx.fillText(
+        c.id.startsWith('airdrop_') ? 'AIRDROP' : rMeta.label.toUpperCase(),
+        c.x,
+        cy - 6
+      );
     }
   }
 
@@ -1828,6 +1904,11 @@ export function renderWorld(
 
   if (world.stormActive) {
     ctx.fillStyle = `rgba(180, 83, 9, ${0.14 + Math.sin(now * 2) * 0.04})`;
+    ctx.fillRect(0, 0, viewW, viewH);
+  }
+
+  if (world.transitionTimer && world.transitionTimer > 0) {
+    ctx.fillStyle = `rgba(9, 11, 13, ${Math.min(1, world.transitionTimer * 4)})`;
     ctx.fillRect(0, 0, viewW, viewH);
   }
 
