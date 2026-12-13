@@ -7,6 +7,7 @@ import {
   Coins,
   Crosshair,
   Heart,
+  Lock,
   Maximize2,
   Minimize2,
   Pause,
@@ -188,14 +189,24 @@ export function HudOverlay({
             <button
               type="button"
               onClick={onToggleSuit}
-              title="Put Radiation Suit On/Off (V)"
+              title={
+                hud.scene === 'BUNKER_INTERIOR'
+                  ? 'Put Radiation Suit On/Off (V)'
+                  : 'Return to a Bunker to put on or change your Radiation Suit'
+              }
               className={`pointer-events-auto min-h-[28px] px-2.5 py-0.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 active:scale-95 transition shadow ${
-                hud.wearingSuit
+                hud.scene !== 'BUNKER_INTERIOR'
+                  ? 'bg-[#111315]/80 border-white/15 text-[#9CA3AF] hover:bg-white/10'
+                  : hud.wearingSuit
                   ? 'bg-amber-500/20 border-amber-400/45 text-amber-200 hover:bg-amber-500/30'
                   : 'bg-white/10 border-white/20 text-[#E2DDD5] hover:bg-white/20'
               }`}
             >
-              <Shirt className="w-3.5 h-3.5 shrink-0" />
+              {hud.scene !== 'BUNKER_INTERIOR' ? (
+                <Lock className="w-3 h-3 shrink-0" />
+              ) : (
+                <Shirt className="w-3.5 h-3.5 shrink-0" />
+              )}
               <span>{hud.wearingSuit ? 'Suit: ON' : 'Suit: OFF'}</span>
             </button>
 
@@ -375,8 +386,8 @@ export function HudOverlay({
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span>
               {!outfit.usesCharge
-                ? 'NO RAD SUIT! Put Suit ON (V) or return to Bunker!'
-                : 'SUIT CHARGE EMPTY! Return to Bunker Suit Dock!'}
+                ? 'NO RAD SUIT! Return to a Bunker to put on your Suit!'
+                : 'SUIT CHARGE EMPTY! Return to a Bunker Suit Dock!'}
             </span>
           </div>
         )}

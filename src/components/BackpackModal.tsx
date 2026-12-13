@@ -8,6 +8,7 @@ import {
   Droplets,
   Flame,
   HeartPulse,
+  Lock,
   Radiation,
   Shirt,
   Trash2,
@@ -339,60 +340,84 @@ export function BackpackModal({
           )}
 
           {tab === 'OUTFITS' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {p.ownedOutfits.map((oId) => {
-                const o = OUTFITS[oId];
-                const rarity = RARITY_META[o.rarity];
-                const equipped = p.equippedOutfit === oId;
-                return (
-                  <div
-                    key={oId}
-                    className="bg-[#14171A] rounded-xl p-3 border flex flex-col justify-between gap-2.5"
-                    style={{
-                      borderColor: equipped ? '#38BDF8' : `${rarity.border}66`,
-                    }}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
-                          <Shirt
-                            className="w-4 h-4 shrink-0"
-                            style={{color: o.jacketColor}}
-                          />
-                          <span className="text-sm font-bold text-[#F3EFE6]">
-                            {o.name}
+            <div className="space-y-3">
+              {world.scene !== 'BUNKER_INTERIOR' && (
+                <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-xs text-amber-200 flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>
+                    Radiation Suits & Outfits can only be put on or changed inside a Bunker.
+                  </span>
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {p.ownedOutfits.map((oId) => {
+                  const o = OUTFITS[oId];
+                  const rarity = RARITY_META[o.rarity];
+                  const equipped = p.equippedOutfit === oId;
+                  const canChange = world.scene === 'BUNKER_INTERIOR';
+                  return (
+                    <div
+                      key={oId}
+                      className="bg-[#14171A] rounded-xl p-3 border flex flex-col justify-between gap-2.5"
+                      style={{
+                        borderColor: equipped ? '#38BDF8' : `${rarity.border}66`,
+                      }}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <Shirt
+                              className="w-4 h-4 shrink-0"
+                              style={{color: o.jacketColor}}
+                            />
+                            <span className="text-sm font-bold text-[#F3EFE6]">
+                              {o.name}
+                            </span>
+                          </div>
+                          <span
+                            className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase"
+                            style={{color: rarity.color, backgroundColor: rarity.bg}}
+                          >
+                            {rarity.label}
                           </span>
                         </div>
-                        <span
-                          className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase"
-                          style={{color: rarity.color, backgroundColor: rarity.bg}}
-                        >
-                          {rarity.label}
-                        </span>
+                        <p className="text-xs text-[#9CA3AF] mt-1">{o.desc}</p>
+                        <p className="text-[11px] font-mono-tabular text-[#D6CFC2] mt-1.5">
+                          Rad Shield {Math.round(o.radShield * 100)}% · Armor{' '}
+                          {Math.round(o.damageReduction * 100)}%
+                        </p>
                       </div>
-                      <p className="text-xs text-[#9CA3AF] mt-1">{o.desc}</p>
-                      <p className="text-[11px] font-mono-tabular text-[#D6CFC2] mt-1.5">
-                        Rad Shield {Math.round(o.radShield * 100)}% · Armor{' '}
-                        {Math.round(o.damageReduction * 100)}%
-                      </p>
-                    </div>
 
-                    <button
-                      type="button"
-                      disabled={equipped}
-                      onClick={() => onEquipOutfit(oId)}
-                      className={`min-h-[36px] rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                        equipped
-                          ? 'bg-sky-500/20 text-sky-300 border border-sky-400/40'
-                          : 'bg-amber-500 hover:bg-amber-400 text-[#111315]'
-                      }`}
-                    >
-                      {equipped && <Check className="w-3.5 h-3.5" />}
-                      {equipped ? 'Wearing' : 'Wear Outfit'}
-                    </button>
-                  </div>
-                );
-              })}
+                      <button
+                        type="button"
+                        disabled={equipped || !canChange}
+                        onClick={() => onEquipOutfit(oId)}
+                        className={`min-h-[36px] rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                          equipped
+                            ? 'bg-sky-500/20 text-sky-300 border border-sky-400/40'
+                            : !canChange
+                            ? 'bg-white/5 text-[#9CA3AF] border border-white/10 cursor-not-allowed'
+                            : 'bg-amber-500 hover:bg-amber-400 text-[#111315]'
+                        }`}
+                      >
+                        {equipped ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            Wearing
+                          </>
+                        ) : !canChange ? (
+                          <>
+                            <Lock className="w-3.5 h-3.5" />
+                            Bunker Only
+                          </>
+                        ) : (
+                          'Wear Outfit'
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

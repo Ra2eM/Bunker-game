@@ -111,6 +111,15 @@ export function cycleWeapon(world: WorldState) {
 }
 
 export function toggleRadiationSuit(world: WorldState) {
+  if (world.scene !== 'BUNKER_INTERIOR') {
+    setToast(
+      world,
+      'Enter a Bunker to put on or change your Radiation Suit!',
+      3.0
+    );
+    return;
+  }
+
   const p = world.player;
   if (p.equippedOutfit !== 'SCAVENGER_COAT') {
     p.lastSuitOutfit = p.equippedOutfit;

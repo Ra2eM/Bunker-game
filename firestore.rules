@@ -1,0 +1,171 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isVerifiedProfileOwner(userId) {
+      return isOwner(userId)
+        && exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    // Entity Validators
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'photoURL', 'bestDay', 'bestRescued', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL', 'bestDay', 'bestRescued', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() <= 100
+        && data.email is string && data.email.size() <= 200
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.bestDay is number && data.bestDay >= 0 && data.bestDay <= 9999
+        && data.bestRescued is number && data.bestRescued >= 0 && data.bestRescued <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorldMap(w) {
+      return w is map
+        && w.keys().hasAll([
+          'day', 'player', 'survivors', 'bunkers', 'shops', 'containers',
+          'bunkerSupplies', 'backpack', 'upgrades', 'interior'
+        ])
+        && w.day is number && w.day >= 1 && w.day <= 9999
+        && w.player is map
+        && w.survivors is list && w.survivors.size() <= 30 && (w.survivors.size() == 0 || w.survivors[0] is map)
+        && w.bunkers is list && w.bunkers.size() <= 20 && (w.bunkers.size() == 0 || w.bunkers[0] is map)
+        && w.shops is list && w.shops.size() <= 20 && (w.shops.size() == 0 || w.shops[0] is map)
+        && w.containers is list && w.containers.size() <= 120 && (w.containers.size() == 0 || w.containers[0] is map)
+        && w.bunkerSupplies is map
+        && w.backpack is map
+        && w.upgrades is map
+        && w.interior is map;
+    }
+
+    function isValidCloudSave(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'slotName', 'isAutoSave', 'day', 'rescuedCount',
+          'builtBunkersCount', 'locationTitle', 'schemaVersion', 'world',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'slotName', 'isAutoSave', 'day', 'rescuedCount',
+          'builtBunkersCount', 'locationTitle', 'schemaVersion', 'world',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.slotName is string && data.slotName.size() >= 1 && data.slotName.size() <= 60
+        && data.isAutoSave is bool
+        && data.day is number && data.day >= 1 && data.day <= 9999
+        && data.rescuedCount is number && data.rescuedCount >= 0 && data.rescuedCount <= 100
+        && data.builtBunkersCount is number && data.builtBunkersCount >= 0 && data.builtBunkersCount <= 20
+        && data.locationTitle is string && data.locationTitle.size() >= 1 && data.locationTitle.size() <= 80
+        && data.schemaVersion is number && data.schemaVersion == 3
+        && isValidWorldMap(data.world)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private User Profile (PII Isolated to Owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'bestDay', 'bestRescued', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Owner-Only Cloud Save Slots
+      match /saves/{saveId} {
+        allow get: if isValidId(userId)
+          && isValidId(saveId)
+          && isVerifiedProfileOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isValidId(userId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid
+          && isVerifiedProfileOwner(userId);
+
+        allow create: if isValidId(userId)
+          && isValidId(saveId)
+          && isOwner(userId)
+          && isValidCloudSave(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isVerifiedProfileOwner(userId);
+
+        allow update: if isValidId(userId)
+          && isValidId(saveId)
+          && isOwner(userId)
+          && isValidCloudSave(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'slotName', 'isAutoSave', 'day', 'rescuedCount',
+              'builtBunkersCount', 'locationTitle', 'schemaVersion', 'world', 'updatedAt'
+            ])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'slotName', 'updatedAt'
+            ])
+          )
+          && isVerifiedProfileOwner(userId);
+
+        allow delete: if isValidId(userId)
+          && isValidId(saveId)
+          && isVerifiedProfileOwner(userId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

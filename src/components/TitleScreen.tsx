@@ -1,5 +1,7 @@
 import {useRef, useState} from 'react';
+import {User} from 'firebase/auth';
 import {
+  Cloud,
   Compass,
   HeartPulse,
   Maximize2,
@@ -14,8 +16,10 @@ import {SaveSummary} from '../game/storage';
 
 interface TitleScreenProps {
   saveSummary: SaveSummary;
+  user: User | null;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
+  onOpenCloudSaves: () => void;
   onNewGame: () => void;
   onContinue: () => void;
   onImportSave: (file: File) => Promise<{ok: boolean; error?: string}>;
@@ -25,8 +29,10 @@ const HERO_ART = '/src/assets/images/title_bunker_backdrop_1797172128540.jpg';
 
 export function TitleScreen({
   saveSummary,
+  user,
   isFullscreen,
   onToggleFullscreen,
+  onOpenCloudSaves,
   onNewGame,
   onContinue,
   onImportSave,
@@ -53,25 +59,47 @@ export function TitleScreen({
       {/* Measured contrast scrim */}
       <div className="absolute inset-0 bg-gradient-to-r from-[#111315]/95 via-[#111315]/75 to-[#111315]/40" />
 
-      {/* Top-right Fullscreen toggle */}
-      <button
-        type="button"
-        onClick={onToggleFullscreen}
-        aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
-        className="absolute top-3 right-3 sm:top-5 sm:right-5 z-20 min-h-[40px] px-3 py-2 rounded-xl bg-[#181B1E]/85 hover:bg-[#22262A] border border-white/15 text-xs font-semibold text-[#E2DDD5] flex items-center gap-1.5 backdrop-blur-md transition"
-      >
-        {isFullscreen ? (
-          <>
-            <Minimize2 className="w-4 h-4" />
-            <span>Exit Full Screen</span>
-          </>
-        ) : (
-          <>
-            <Maximize2 className="w-4 h-4" />
-            <span>Full Screen</span>
-          </>
-        )}
-      </button>
+      {/* Top-right Account + Fullscreen bar */}
+      <div className="absolute top-3 right-3 sm:top-5 sm:right-5 z-20 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onOpenCloudSaves}
+          className="min-h-[40px] px-3 py-2 rounded-xl bg-[#181B1E]/90 hover:bg-[#22262A] border border-sky-400/35 text-xs font-semibold text-sky-200 flex items-center gap-2 backdrop-blur-md transition"
+        >
+          {user?.photoURL ? (
+            <img
+              src={user.photoURL}
+              alt={user.displayName ?? 'Account'}
+              referrerPolicy="no-referrer"
+              className="w-4 h-4 rounded-full"
+            />
+          ) : (
+            <Cloud className="w-4 h-4 text-sky-400" />
+          )}
+          <span className="max-w-[130px] truncate">
+            {user ? user.displayName || 'Cloud Saves' : 'Google Cloud Saves'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleFullscreen}
+          aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
+          className="min-h-[40px] px-3 py-2 rounded-xl bg-[#181B1E]/85 hover:bg-[#22262A] border border-white/15 text-xs font-semibold text-[#E2DDD5] flex items-center gap-1.5 backdrop-blur-md transition"
+        >
+          {isFullscreen ? (
+            <>
+              <Minimize2 className="w-4 h-4" />
+              <span className="hidden sm:inline">Exit Full Screen</span>
+            </>
+          ) : (
+            <>
+              <Maximize2 className="w-4 h-4" />
+              <span className="hidden sm:inline">Full Screen</span>
+            </>
+          )}
+        </button>
+      </div>
 
       {/* Main layout — adapts cleanly to iPhone landscape & 1440px desktop */}
       <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-8 py-4 flex flex-col justify-center gap-4 sm:gap-6">

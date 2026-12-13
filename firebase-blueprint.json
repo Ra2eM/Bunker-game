@@ -1,0 +1,149 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated player profile and lifetime best stats isolated per user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Google account display name.",
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address (private to owner).",
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Google profile avatar URL.",
+          "maxLength": 500
+        },
+        "bestDay": {
+          "type": "number",
+          "description": "Highest survival day reached by this player."
+        },
+        "bestRescued": {
+          "type": "number",
+          "description": "Highest number of survivors rescued in a run."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "photoURL",
+        "bestDay",
+        "bestRescued",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudSaveSlot": {
+      "title": "CloudSaveSlot",
+      "description": "Named cloud save slot storing native WorldState map for Ashfall Bunker.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the save owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slotName": {
+          "type": "string",
+          "description": "Player-assigned name for the save slot.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "isAutoSave": {
+          "type": "boolean",
+          "description": "Whether this slot is the automatic cloud autosave slot."
+        },
+        "day": {
+          "type": "number",
+          "description": "In-game day at save time."
+        },
+        "rescuedCount": {
+          "type": "number",
+          "description": "Number of rescued survivors in bunkers."
+        },
+        "builtBunkersCount": {
+          "type": "number",
+          "description": "Number of built bunkers."
+        },
+        "locationTitle": {
+          "type": "string",
+          "description": "Scene/district label where the save occurred.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "schemaVersion": {
+          "type": "number",
+          "description": "Save schema version (3)."
+        },
+        "world": {
+          "type": "object",
+          "description": "Native Firestore map representing the Ashfall Bunker v3 WorldState."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "slotName",
+        "isAutoSave",
+        "day",
+        "rescuedCount",
+        "builtBunkersCount",
+        "locationTitle",
+        "schemaVersion",
+        "world",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private owner-only profile document holding user metadata and lifetime best stats."
+    },
+    "/users/{userId}/saves/{saveId}": {
+      "schema": {
+        "$ref": "#/entities/CloudSaveSlot"
+      },
+      "description": "Cloud save slots belonging exclusively to the parent user."
+    }
+  }
+}

@@ -1,7 +1,10 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {onAuthStateChanged, User} from 'firebase/auth';
 import {
   Check,
+  Cloud,
   Download,
+  Lock,
   Maximize2,
   Minimize2,
   RotateCcw,
@@ -16,11 +19,17 @@ import {
 import {BackpackModal} from './components/BackpackModal';
 import {BuildBunkerModal} from './components/BuildBunkerModal';
 import {BunkerModal} from './components/BunkerModal';
+import {CloudSaveModal} from './components/CloudSaveModal';
 import {HudOverlay} from './components/HudOverlay';
 import {ShopListing, ShopModal} from './components/ShopModal';
 import {TitleScreen} from './components/TitleScreen';
 import {TouchControls} from './components/TouchControls';
 import {WardrobeModal} from './components/WardrobeModal';
+import {auth, signInWithGoogle, signOutAccount} from './firebase';
+import {
+  ensureUserProfile,
+  saveWorldToCloudSlot,
+} from './game/cloudSaves';
 import {
   buildHudSnapshot,
   cycleWeapon,
@@ -71,6 +80,10 @@ export default function App() {
   const [fullscreenHint, setFullscreenHint] = useState<string | null>(null);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [touchRunActive, setTouchRunActive] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [cloudSavesOpen, setCloudSavesOpen] = useState(false);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pauseFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -124,6 +137,44 @@ export default function App() {
       );
     };
   }, []);
+
+  // Subscribe to Firebase Google Auth state
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+      if (user && user.emailVerified) {
+        void ensureUserProfile(user, loadStats()).catch((err) => {
+          console.error('Failed to sync user profile:', err);
+        });
+      }
+    });
+    return unsub;
+  }, []);
+
+  const syncCloudAutoSave = useCallback(
+    async (world: WorldState, silent = true) => {
+      if (!firebaseUser || !firebaseUser.emailVerified) return false;
+      setCloudSyncing(true);
+      try {
+        await ensureUserProfile(firebaseUser, loadStats());
+        await saveWorldToCloudSlot(firebaseUser.uid, world, {
+          saveId: 'autosave',
+          slotName: 'Cloud Auto-Save',
+          isAutoSave: true,
+        });
+        return true;
+      } catch (err) {
+        if (!silent) {
+          console.error('Cloud autosave error:', err);
+        }
+        return false;
+      } finally {
+        setCloudSyncing(false);
+      }
+    },
+    [firebaseUser]
+  );
 
   const toggleFullscreen = useCallback(async () => {
     const doc = document as Document & {
@@ -204,6 +255,12 @@ export default function App() {
       }
     }, 8000);
 
+    const cloudInterval = window.setInterval(() => {
+      if (screen === 'PLAYING' && firebaseUser) {
+        void syncCloudAutoSave(worldRef.current, true);
+      }
+    }, 45000);
+
     const onVisChange = () => {
       if (document.visibilityState === 'hidden') {
         persistNow();
@@ -216,17 +273,29 @@ export default function App() {
 
     return () => {
       window.clearInterval(interval);
+      window.clearInterval(cloudInterval);
       document.removeEventListener('visibilitychange', onVisChange);
       window.removeEventListener('pagehide', onPageHide);
     };
-  }, [screen]);
+  }, [screen, firebaseUser, syncCloudAutoSave]);
 
-  const handleManualSave = useCallback(() => {
+  const handleManualSave = useCallback(async () => {
     const ok = saveWorld(worldRef.current);
     setSaveSummary(loadStats());
-    setSaveFeedback(ok ? 'Game saved!' : 'Could not save to storage.');
-    setTimeout(() => setSaveFeedback(null), 2600);
-  }, []);
+    if (firebaseUser) {
+      const cloudOk = await syncCloudAutoSave(worldRef.current, false);
+      setSaveFeedback(
+        cloudOk
+          ? 'Saved locally & synced to Google Cloud!'
+          : ok
+          ? 'Saved locally (Cloud sync failed).'
+          : 'Could not save.'
+      );
+    } else {
+      setSaveFeedback(ok ? 'Game saved locally!' : 'Could not save to storage.');
+    }
+    setTimeout(() => setSaveFeedback(null), 3000);
+  }, [firebaseUser, syncCloudAutoSave]);
 
   const handleExportSave = useCallback(() => {
     saveWorld(worldRef.current);
@@ -267,6 +336,12 @@ export default function App() {
   // Keyboard bindings
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (cloudSavesOpen) {
+        if (e.key === 'Escape') {
+          setCloudSavesOpen(false);
+        }
+        return;
+      }
       if (screen !== 'PLAYING') {
         if (
           e.key === 'Escape' &&
@@ -347,7 +422,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [screen, openBackpack, touchRunActive]);
+  }, [screen, openBackpack, touchRunActive, cloudSavesOpen]);
 
   // Main 60fps Game Loop
   useEffect(() => {
@@ -775,8 +850,19 @@ export default function App() {
 
   const handleEquipOutfit = (outfitId: OutfitId) =>
     mutateWorld((w) => {
+      if (w.scene !== 'BUNKER_INTERIOR') {
+        setToast(
+          w,
+          'Enter a Bunker to put on or change your Radiation Suit!',
+          3.0
+        );
+        return;
+      }
       if (!w.player.ownedOutfits.includes(outfitId)) return;
       w.player.equippedOutfit = outfitId;
+      if (outfitId !== 'SCAVENGER_COAT') {
+        w.player.lastSuitOutfit = outfitId;
+      }
       const outfit = OUTFITS[outfitId];
       w.player.maxHp = 100 + outfit.maxHpBonus;
       w.player.hp = Math.min(w.player.hp, w.player.maxHp);
@@ -891,11 +977,19 @@ export default function App() {
         if (w.player.ownedOutfits.includes(listing.outfitId)) return;
         w.caps -= listing.buyPrice;
         w.player.ownedOutfits.push(listing.outfitId);
-        w.player.equippedOutfit = listing.outfitId;
-        w.player.maxHp = 100 + OUTFITS[listing.outfitId].maxHpBonus;
-        w.player.suitCharge = 100;
+        if (w.scene === 'BUNKER_INTERIOR') {
+          w.player.equippedOutfit = listing.outfitId;
+          w.player.maxHp = 100 + OUTFITS[listing.outfitId].maxHpBonus;
+          w.player.suitCharge = 100;
+          setToast(w, `Bought & equipped ${OUTFITS[listing.outfitId].name}!`, 3);
+        } else {
+          setToast(
+            w,
+            `Bought ${OUTFITS[listing.outfitId].name}! Head inside a Bunker to put it on.`,
+            3.4
+          );
+        }
         sound.playPickup(true);
-        setToast(w, `Bought & equipped ${OUTFITS[listing.outfitId].name}!`, 3);
       }
     });
 
@@ -980,8 +1074,10 @@ export default function App() {
       {screen === 'TITLE_MENU' ? (
         <TitleScreen
           saveSummary={saveSummary}
+          user={firebaseUser}
           isFullscreen={isFullscreen}
           onToggleFullscreen={toggleFullscreen}
+          onOpenCloudSaves={() => setCloudSavesOpen(true)}
           onNewGame={startNewGame}
           onContinue={continueGame}
           onImportSave={handleImportSaveFile}
@@ -1211,23 +1307,49 @@ export default function App() {
                   <div className="flex flex-col gap-2">
                     <button
                       type="button"
+                      onClick={() => setCloudSavesOpen(true)}
+                      className="min-h-[42px] w-full rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-xs flex items-center justify-center gap-2 transition"
+                    >
+                      <Cloud className="w-4 h-4 text-sky-300" />
+                      <span className="truncate">
+                        {firebaseUser
+                          ? `Google Cloud Saves (${firebaseUser.displayName || firebaseUser.email})`
+                          : 'Sign in with Google · Cloud Saves'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => {
                         toggleRadiationSuit(worldRef.current);
                         saveWorld(worldRef.current);
                         setHud(buildHudSnapshot(worldRef.current));
                       }}
-                      className="min-h-[42px] w-full rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 text-sky-200 font-semibold text-xs flex items-center justify-center gap-2 transition"
+                      className={`min-h-[40px] w-full rounded-xl border font-semibold text-xs flex items-center justify-center gap-2 transition ${
+                        hud.scene === 'BUNKER_INTERIOR'
+                          ? 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/35 text-amber-200'
+                          : 'bg-white/5 border-white/10 text-[#9CA3AF]'
+                      }`}
                     >
-                      <Shirt className="w-4 h-4" />
-                      {hud.wearingSuit ? 'Take Radiation Suit OFF' : 'Put Radiation Suit ON'}
+                      {hud.scene === 'BUNKER_INTERIOR' ? (
+                        <Shirt className="w-4 h-4" />
+                      ) : (
+                        <Lock className="w-4 h-4" />
+                      )}
+                      {hud.scene !== 'BUNKER_INTERIOR'
+                        ? 'Suit Changes Locked (Bunker Only)'
+                        : hud.wearingSuit
+                        ? 'Take Radiation Suit OFF'
+                        : 'Put Radiation Suit ON'}
                     </button>
 
                     <button
                       type="button"
-                      onClick={handleManualSave}
-                      className="min-h-[42px] w-full rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/35 text-emerald-300 font-semibold text-xs flex items-center justify-center gap-2 transition"
+                      onClick={() => void handleManualSave()}
+                      disabled={cloudSyncing}
+                      className="min-h-[40px] w-full rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 disabled:opacity-60 border border-emerald-500/35 text-emerald-300 font-semibold text-xs flex items-center justify-center gap-2 transition"
                     >
-                      {saveFeedback === 'Game saved!' ? (
+                      {saveFeedback?.startsWith('Saved') ? (
                         <>
                           <Check className="w-4 h-4" />
                           Saved
@@ -1235,7 +1357,7 @@ export default function App() {
                       ) : (
                         <>
                           <Save className="w-4 h-4" />
-                          Save Progress
+                          {firebaseUser ? 'Save Local + Cloud' : 'Save Progress'}
                         </>
                       )}
                     </button>
@@ -1447,6 +1569,38 @@ export default function App() {
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 max-w-md bg-[#181B1E]/95 border border-amber-500/40 rounded-xl px-4 py-2.5 text-xs text-[#F3EFE6] text-center shadow-2xl">
           {fullscreenHint}
         </div>
+      )}
+
+      {cloudSavesOpen && (
+        <CloudSaveModal
+          user={firebaseUser}
+          authReady={authReady}
+          canSaveCurrentRun={screen !== 'TITLE_MENU' && screen !== 'GAME_OVER'}
+          currentWorld={worldRef.current}
+          onSignIn={async () => {
+            await signInWithGoogle();
+          }}
+          onSignOut={async () => {
+            await signOutAccount();
+          }}
+          onLoadWorldFromCloud={(loadedWorld, slotName) => {
+            sound.unlock();
+            worldRef.current = loadedWorld;
+            setToast(worldRef.current, `Loaded cloud save "${slotName}"`, 3.2);
+            saveWorld(worldRef.current);
+            setSaveSummary(loadStats());
+            setHud(buildHudSnapshot(worldRef.current));
+            setModalVersion((v) => v + 1);
+            setCloudSavesOpen(false);
+            setScreen('PLAYING');
+          }}
+          onSyncStats={() => {
+            if (firebaseUser && firebaseUser.emailVerified) {
+              void ensureUserProfile(firebaseUser, loadStats());
+            }
+          }}
+          onClose={() => setCloudSavesOpen(false)}
+        />
       )}
     </div>
   );
