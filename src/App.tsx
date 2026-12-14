@@ -315,7 +315,8 @@ export default function App() {
   const handleEnterChapter2 = useCallback(() => {
     sound.unlock();
     unlockChapter2Flag();
-    const ch2 = createChapter2World(worldRef.current);
+    const existingCh2 = loadSavedWorld(2);
+    const ch2 = existingCh2 ?? createChapter2World(worldRef.current);
     worldRef.current = ch2;
     saveWorld(ch2);
     setSaveSummary(loadStats());
@@ -330,10 +331,12 @@ export default function App() {
   const handleSwitchChapter = useCallback(
     (chapter: 1 | 2) => {
       sound.unlock();
+      const existing = loadSavedWorld(chapter);
       const nextWorld =
-        chapter === 2
+        existing ??
+        (chapter === 2
           ? createChapter2World(worldRef.current)
-          : createInitialWorld();
+          : createInitialWorld());
       if (chapter === 2) {
         unlockChapter2Flag();
       }
@@ -353,7 +356,9 @@ export default function App() {
 
   const continueGame = useCallback(() => {
     sound.unlock();
-    const loaded = loadSavedWorld();
+    const loadedCh2 = loadSavedWorld(2);
+    const loadedCh1 = loadSavedWorld(1);
+    const loaded = loadedCh2 ?? loadedCh1;
     if (loaded) {
       if (loaded.chapter === 2) {
         unlockChapter2Flag();
@@ -368,7 +373,8 @@ export default function App() {
 
   const restartAtLastSave = useCallback(() => {
     sound.unlock();
-    const loaded = loadSavedWorld();
+    const currentCh = worldRef.current.chapter ?? 1;
+    const loaded = loadSavedWorld(currentCh) ?? loadSavedWorld(1);
     if (loaded) {
       loaded.player.hp = Math.max(35, loaded.player.hp);
       loaded.player.invulnTimer = 2.0;

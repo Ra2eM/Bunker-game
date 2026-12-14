@@ -1,27 +1,37 @@
 import {WorldState} from './types';
 import {ensureWorldDefaults} from './world';
 
-const STORAGE_KEY = 'ashfall_bunker_save_v3';
+const STORAGE_KEY_CH1 = 'ashfall_bunker_save_ch1_v3';
+const STORAGE_KEY_CH2 = 'ashfall_bunker_save_ch2_v3';
 
 export interface SaveSummary {
   bestDay: number;
   bestRescued: number;
   hasActiveRun: boolean;
+  hasCh1Save: boolean;
+  hasCh2Save: boolean;
 }
 
 export interface ExportedSaveFile {
   app: 'Ashfall Bunker';
   version: 3;
+  chapter: number;
   exportedAt: string;
   day: number;
   rescuedCount: number;
   world: WorldState;
 }
 
+export function getStorageKey(chapter = 1): string {
+  return chapter === 2 ? STORAGE_KEY_CH2 : STORAGE_KEY_CH1;
+}
+
 export function saveWorld(world: WorldState): boolean {
   if (!world || world.player.hp <= 0) return false;
   try {
-    const existing = loadStats();
+    const ch = world.chapter ?? 1;
+    const key = getStorageKey(ch);
+    const existing = loadStats(ch);
     const rescued = world.survivors.filter(
       (s) => s.status === 'IN_BUNKER'
     ).length;
@@ -31,25 +41,23 @@ export function saveWorld(world: WorldState): boolean {
       savedAt: new Date().toISOString(),
       world,
     };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    localStorage.setItem(key, JSON.stringify(payload));
     return true;
   } catch {
     return false;
   }
 }
 
-export function loadSavedWorld(): WorldState | null {
+export function loadSavedWorld(chapter = 1): WorldState | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const key = getStorageKey(chapter);
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const w = parsed?.world as WorldState | undefined;
     if (
       !w ||
-      !w.bunkers ||
-      !w.shops ||
-      !w.interior ||
-      !Array.isArray(w.containers) ||
+      !Array.isArray(w.platforms) ||
       typeof w.player?.suitCharge !== 'number'
     ) {
       return null;
@@ -60,11 +68,12 @@ export function loadSavedWorld(): WorldState | null {
   }
 }
 
-export function clearActiveSave() {
+export function clearActiveSave(chapter = 1) {
   try {
-    const existing = loadStats();
+    const key = getStorageKey(chapter);
+    const existing = loadStats(chapter);
     localStorage.setItem(
-      STORAGE_KEY,
+      key,
       JSON.stringify({
         bestDay: existing.bestDay,
         bestRescued: existing.bestRescued,
@@ -76,18 +85,23 @@ export function clearActiveSave() {
   }
 }
 
-export function loadStats(): SaveSummary {
+export function loadStats(chapter = 1): SaveSummary {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {bestDay: 0, bestRescued: 0, hasActiveRun: false};
-    const parsed = JSON.parse(raw);
+    const rawCh1 = localStorage.getItem(STORAGE_KEY_CH1);
+    const rawCh2 = localStorage.getItem(STORAGE_KEY_CH2);
+    const parsedCh1 = rawCh1 ? JSON.parse(rawCh1) : null;
+    const parsedCh2 = rawCh2 ? JSON.parse(rawCh2) : null;
+
+    const targetParsed = chapter === 2 ? parsedCh2 : parsedCh1;
     return {
-      bestDay: parsed?.bestDay ?? 0,
-      bestRescued: parsed?.bestRescued ?? 0,
-      hasActiveRun: Boolean(parsed?.world),
+      bestDay: targetParsed?.bestDay ?? 0,
+      bestRescued: targetParsed?.bestRescued ?? 0,
+      hasActiveRun: Boolean(targetParsed?.world),
+      hasCh1Save: Boolean(parsedCh1?.world),
+      hasCh2Save: Boolean(parsedCh2?.world),
     };
   } catch {
-    return {bestDay: 0, bestRescued: 0, hasActiveRun: false};
+    return {bestDay: 0, bestRescued: 0, hasActiveRun: false, hasCh1Save: false, hasCh2Save: false};
   }
 }
 
@@ -98,6 +112,7 @@ export function exportSaveToFile(world: WorldState): string {
   const payload: ExportedSaveFile = {
     app: 'Ashfall Bunker',
     version: 3,
+    chapter: world.chapter ?? 1,
     exportedAt: new Date().toISOString(),
     day: world.day,
     rescuedCount,
