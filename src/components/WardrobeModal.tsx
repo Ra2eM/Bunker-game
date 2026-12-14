@@ -189,37 +189,38 @@ export function WardrobeModal({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 pt-1">
+                    <div className="flex flex-col gap-2 pt-1">
                       {!owned ? (
                         <span className="w-full text-center py-2 rounded-lg bg-white/5 text-[#9CA3AF] text-xs font-semibold">
                           <Lock className="w-3.5 h-3.5 inline mr-1" /> Locked in Shop / Safe
                         </span>
                       ) : equipped ? (
-                        <span className="w-full text-center py-2 rounded-lg bg-sky-500/20 border border-sky-400/45 text-sky-300 text-xs font-bold flex items-center justify-center gap-1">
-                          <Check className="w-3.5 h-3.5" /> Equipped Suit
-                        </span>
+                        id === 'SCAVENGER_COAT' ? (
+                          <span className="w-full text-center py-2 rounded-lg bg-white/10 text-[#E2DDD5] text-xs font-semibold flex items-center justify-center gap-1">
+                            <Check className="w-3.5 h-3.5 text-emerald-400" /> Wearing Bunker Clothes
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onEquipOutfit('SCAVENGER_COAT')}
+                            className="w-full min-h-[36px] rounded-lg bg-sky-500/25 hover:bg-sky-500/35 border border-sky-400/50 text-sky-200 text-xs font-bold transition flex items-center justify-center gap-1.5"
+                          >
+                            <Download className="w-3.5 h-3.5" /> Put in Station #{index + 1} (Dock & Charge)
+                          </button>
+                        )
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => onEquipOutfit(id)}
-                          className="flex-1 min-h-[36px] rounded-lg bg-amber-500 hover:bg-amber-400 text-[#111315] text-xs font-bold transition whitespace-nowrap"
-                        >
-                          Wear Suit
-                        </button>
-                      )}
-
-                      {owned && o.usesCharge && (
-                        <button
-                          type="button"
-                          disabled={generatorBroken || suitChg >= suitMax}
-                          onClick={() => {
-                            onChargeOutfit(id);
-                            onClose();
-                          }}
-                          className="min-h-[36px] px-3 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 disabled:opacity-40 border border-sky-400/40 text-sky-200 text-xs font-semibold transition whitespace-nowrap"
-                        >
-                          <BatteryCharging className="w-3.5 h-3.5 inline mr-1" /> Charge
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onEquipOutfit(id)}
+                            className="flex-1 min-h-[36px] rounded-lg bg-amber-500 hover:bg-amber-400 text-[#111315] text-xs font-bold transition whitespace-nowrap"
+                          >
+                            Take & Wear Suit
+                          </button>
+                          <span className="text-[11px] font-semibold text-emerald-400/90 whitespace-nowrap px-2 py-1 rounded bg-emerald-500/10 border border-emerald-500/20">
+                            {suitChg >= suitMax ? 'Full' : '⚡ Docked'}
+                          </span>
+                        </div>
                       )}
                     </div>
                   </div>

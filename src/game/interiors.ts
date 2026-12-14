@@ -4,16 +4,25 @@ import {sound} from './sound';
 import {
   BunkerRoomId,
   InputState,
+  OutfitId,
   ShopId,
   TownInteraction,
   WorldState,
 } from './types';
-import {GROUND_Y} from './world';
+import {getPowerBankMax, getSuitMaxCharge, GROUND_Y} from './world';
 
 const INTERIOR_FLOOR_Y = GROUND_Y;
-const BUNKER_HALL_WIDTH = 1240;
+const BUNKER_HALL_WIDTH = 1440;
 const BUNKER_SUBROOM_WIDTH = 960;
 const SHOP_ROOM_WIDTH = 960;
+
+export const ALL_STATION_OUTFITS: OutfitId[] = [
+  'SCAVENGER_COAT',
+  'HAZMAT_SUIT',
+  'RIOT_ARMOR',
+  'RUNNER_PARKA',
+  'EXO_SUIT',
+];
 
 const BUNKER_QUOTES = [
   'Air scrubbers sound steady today.',
@@ -50,35 +59,35 @@ const HALL_DOORS: Array<{
 }> = [
   {
     room: 'QUARTERS',
-    x: 345,
+    x: 520,
     title: 'Living Quarters & Outfits',
     shortTitle: 'QUARTERS',
     accent: '#A78BFA',
   },
   {
     room: 'CAFETERIA',
-    x: 515,
+    x: 700,
     title: 'Cafeteria & Water',
     shortTitle: 'CAFETERIA',
     accent: '#F59E0B',
   },
   {
     room: 'MEDBAY',
-    x: 685,
+    x: 880,
     title: 'Medical Help Bay',
     shortTitle: 'MED BAY',
     accent: '#F87171',
   },
   {
     room: 'STORAGE',
-    x: 855,
+    x: 1060,
     title: 'Storage & Armory',
     shortTitle: 'STORAGE',
     accent: '#34D399',
   },
   {
     room: 'GENERATOR',
-    x: 1025,
+    x: 1240,
     title: 'Generator & Core',
     shortTitle: 'CORE',
     accent: '#38BDF8',
@@ -260,6 +269,49 @@ export function stepInterior(
 
   stepActiveCharging(world, clampedDt);
 
+  if ((p.sleepCooldownTimer ?? 0) > 0) {
+    p.sleepCooldownTimer = Math.max(0, (p.sleepCooldownTimer ?? 0) - clampedDt);
+  }
+
+  // Passive Station Wall Charging in Bunker (player can go far away from charger!)
+  if (world.scene === 'BUNKER_INTERIOR' && world.crisis?.kind !== 'GENERATOR') {
+    const suitMax = getSuitMaxCharge(world.upgrades);
+    const bankMax = getPowerBankMax(world.upgrades);
+    if (!p.suitCharges) {
+      p.suitCharges = {
+        SCAVENGER_COAT: 100,
+        HAZMAT_SUIT: p.suitCharge,
+        RIOT_ARMOR: 100,
+        RUNNER_PARKA: 100,
+        EXO_SUIT: 100,
+      };
+    }
+
+    if (p.powerBankInBunker && (p.powerBankCharge ?? 0) < bankMax) {
+      // Power bank is docked in the bunker wall dock: charges slowly (~1.6%/sec)
+      p.powerBankCharge = Math.min(bankMax, (p.powerBankCharge ?? 0) + 1.6 * clampedDt);
+      // Suits do not charge while power bank is charging
+    } else {
+      // Docked suits (any owned outfit not currently worn) charge slowly in background
+      const dockedSuits = ALL_STATION_OUTFITS.filter(
+        (id) =>
+          id !== p.equippedOutfit &&
+          p.ownedOutfits.includes(id) &&
+          OUTFITS[id].usesCharge &&
+          (p.suitCharges[id] ?? 0) < suitMax
+      );
+      if (dockedSuits.length > 0) {
+        let lowestId = dockedSuits[0];
+        for (const id of dockedSuits) {
+          if ((p.suitCharges[id] ?? 0) < (p.suitCharges[lowestId] ?? 0)) {
+            lowestId = id;
+          }
+        }
+        p.suitCharges[lowestId] = Math.min(suitMax, (p.suitCharges[lowestId] ?? 0) + 1.6 * clampedDt);
+      }
+    }
+  }
+
   // Stamina, Sprint, Low-Stamina Slowdown & Suit Speed inside rooms
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   const {isSprinting, speedMultiplier} = updatePlayerStamina(
@@ -428,10 +480,27 @@ export function stepInterior(
     }
   } else if (world.scene === 'BUNKER_INTERIOR') {
     if (room === 'HALL') {
-      if (px <= 135) {
+      if (px <= 130) {
         interaction = {kind: 'EXIT_INTERIOR', label: 'Exit to Town'};
-      } else if (px >= 165 && px <= 265) {
-        interaction = {kind: 'SUIT_DOCK', label: 'Charge Suit & Bank'};
+      } else if (px >= 135 && px <= 485) {
+        if (px >= 405) {
+          interaction = {
+            kind: 'SUIT_DOCK',
+            label: p.powerBankInBunker
+              ? 'Power Bank Dock (In Bunker · Press E to Manage)'
+              : 'Power Bank Dock (Empty Cradle · Press E to Manage)',
+          };
+        } else {
+          const sIdx = Math.max(0, Math.min(4, Math.floor((px - 140) / 54)));
+          const oId = ALL_STATION_OUTFITS[sIdx];
+          const oName = OUTFITS[oId]?.name ?? 'Suit';
+          const isWearing = p.equippedOutfit === oId;
+          const suitChg = Math.round(p.suitCharges?.[oId] ?? 0);
+          interaction = {
+            kind: 'SUIT_DOCK',
+            label: `Suit Station #${sIdx + 1}: ${oName} (${isWearing ? 'Wearing · Press E to Dock' : `Docked ${suitChg}% · Press E to Swap`})`,
+          };
+        }
       } else {
         const nearDoor = HALL_DOORS.find(
           (d) => Math.abs(px + 13 - (d.x + 32)) < 46
@@ -454,7 +523,11 @@ export function stepInterior(
         };
       } else if (room === 'QUARTERS') {
         if (px >= 270 && px <= 500) {
-          interaction = {kind: 'SLEEP_BUNK', label: 'Sleep (Next Day)'};
+          const sleepCd = Math.ceil(p.sleepCooldownTimer ?? 0);
+          interaction = {
+            kind: 'SLEEP_BUNK',
+            label: sleepCd > 0 ? `Resting Cooldown (${sleepCd}s)` : 'Sleep (Next Day)',
+          };
         } else if (px >= 645 && px <= 780) {
           interaction = {kind: 'WARDROBE', label: 'Outfits Locker'};
         }
@@ -688,11 +761,18 @@ export function renderInterior(
     const px = intr.playerX + 13;
     const py = intr.playerY - 46;
     if (world.activeCharging.target === 'BUNKER_DOCK') {
-      const dockX = room === 'GENERATOR' ? 760 : 216;
-      ctx.strokeStyle = '#38BDF8';
-      ctx.lineWidth = 2;
+      const isBank = world.activeCharging.label.includes('Power Bank');
+      const outfitIdx = ALL_STATION_OUTFITS.indexOf(p.equippedOutfit);
+      const dockX =
+        room === 'GENERATOR'
+          ? 760
+          : isBank
+          ? 442
+          : 168 + (outfitIdx >= 0 ? outfitIdx : 0) * 54;
+      ctx.strokeStyle = isBank ? '#38BDF8' : '#F59E0B';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(dockX, INTERIOR_FLOOR_Y - 72);
+      ctx.moveTo(dockX, INTERIOR_FLOOR_Y - 55);
       ctx.lineTo(px, intr.playerY + 18);
       ctx.stroke();
     }
@@ -838,6 +918,218 @@ function drawDoorFrame(
   ctx.fillText(label, x + 34, INTERIOR_FLOOR_Y - 125);
 }
 
+function drawBunkerChargingStationWall(
+  ctx: CanvasRenderingContext2D,
+  world: WorldState,
+  now: number
+) {
+  const p = world.player;
+  const suitMax = getSuitMaxCharge(world.upgrades);
+  const bankMax = getPowerBankMax(world.upgrades);
+  const startX = 145;
+  const boxW = 46;
+  const boxH = 96;
+  const boxY = INTERIOR_FLOOR_Y - 104;
+  const isCharging = world.activeCharging?.target === 'BUNKER_DOCK';
+
+  // Backing Wall Plate for all 6 stations (5 suits + 1 power bank)
+  ctx.fillStyle = '#16191E';
+  ctx.fillRect(startX - 10, boxY - 26, 6 * 54 + 14, boxH + 34);
+  ctx.strokeStyle = '#2B323B';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(startX - 10, boxY - 26, 6 * 54 + 14, boxH + 34);
+
+  // Industrial top hazard / title strip
+  ctx.fillStyle = '#0F1215';
+  ctx.fillRect(startX - 8, boxY - 24, 6 * 54 + 10, 16);
+  ctx.fillStyle = '#F59E0B';
+  ctx.font = '700 9px "Barlow Condensed", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('AIRLOCK SUIT & POWER BANK CHARGING DOCKS', startX + 3 * 54 - 3, boxY - 13);
+
+  // Power conduits running down into each station box
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 2;
+  for (let c = 0; c < 6; c++) {
+    const cx = startX + c * 54 + boxW / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, boxY - 26);
+    ctx.lineTo(cx, boxY);
+    ctx.stroke();
+  }
+
+  // 1. Draw 5 Suit Stations (Boxes)
+  for (let i = 0; i < ALL_STATION_OUTFITS.length; i++) {
+    const id = ALL_STATION_OUTFITS[i];
+    const o = OUTFITS[id];
+    const bx = startX + i * 54;
+    const isEquipped = p.equippedOutfit === id;
+    const isOwned = p.ownedOutfits.includes(id);
+    const charge = Math.round(p.suitCharges?.[id] ?? (id === 'SCAVENGER_COAT' ? 100 : suitMax));
+    const powerBankActive = Boolean(p.powerBankInBunker && (p.powerBankCharge ?? 0) < bankMax);
+    const isSuitCharging = isOwned && !isEquipped && o.usesCharge && charge < suitMax && !powerBankActive && world.crisis?.kind !== 'GENERATOR';
+
+    // Recessed Wall Box / Locker
+    ctx.fillStyle = '#0E1114';
+    ctx.fillRect(bx, boxY, boxW, boxH);
+    ctx.strokeStyle = isEquipped ? '#38BDF8' : isOwned ? '#3B424D' : '#22272E';
+    ctx.lineWidth = isEquipped ? 2 : 1.5;
+    ctx.strokeRect(bx, boxY, boxW, boxH);
+
+    // Box top header label (#1 - #5)
+    ctx.fillStyle = isEquipped ? '#0284C7' : '#1A212B';
+    ctx.fillRect(bx, boxY, boxW, 14);
+    ctx.fillStyle = isEquipped ? '#BAE6FD' : '#94A3B8';
+    ctx.font = '700 8.5px "Barlow Condensed", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`#${i + 1} ${o.name.split(' ')[0]}`, bx + boxW / 2, boxY + 10);
+
+    // Overhead station lamp / LED
+    const pulse = isSuitCharging ? 0.5 + 0.5 * Math.sin(now * 6) : 0;
+    ctx.fillStyle = isSuitCharging ? `rgba(16, 185, 129, ${0.4 + pulse * 0.6})` : isOwned && !isEquipped ? '#10B981' : isEquipped ? '#38BDF8' : '#64748B';
+    ctx.beginPath();
+    ctx.arc(bx + boxW / 2, boxY + 18, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (isEquipped) {
+      // EMPTY BOX! Player is wearing this costume
+      // Empty coat hanger dangling from top bar
+      ctx.strokeStyle = '#64748B';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(bx + boxW / 2, boxY + 22);
+      ctx.lineTo(bx + boxW / 2 - 8, boxY + 30);
+      ctx.lineTo(bx + boxW / 2 + 8, boxY + 30);
+      ctx.closePath();
+      ctx.stroke();
+
+      // Open empty docking clamps
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(bx + 4, boxY + 50, 6, 8);
+      ctx.fillRect(bx + boxW - 10, boxY + 50, 6, 8);
+
+      // Hanging unplugged charging cable
+      ctx.strokeStyle = '#0284C7';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(bx + 7, boxY + 20);
+      ctx.lineTo(bx + 10, boxY + 44);
+      ctx.lineTo(bx + 6, boxY + 62);
+      ctx.stroke();
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '600 7.5px "JetBrains Mono", monospace';
+      ctx.fillText('[EMPTY]', bx + boxW / 2, boxY + 54);
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = '700 8px "Barlow Condensed", sans-serif';
+      ctx.fillText('WEARING', bx + boxW / 2, boxY + 86);
+    } else if (isOwned) {
+      // COSTUME STORED IN DOCK
+      // Costume jacket hanging inside
+      ctx.fillStyle = o.jacketColor;
+      ctx.fillRect(bx + 11, boxY + 30, 24, 26);
+      // Visor / helmet
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(bx + 16, boxY + 22, 14, 10);
+      ctx.fillStyle = o.visorColor;
+      ctx.fillRect(bx + 20, boxY + 24, 8, 4);
+
+      // Connected charging umbilical cable
+      ctx.strokeStyle = isSuitCharging ? '#10B981' : '#F59E0B';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(bx + 6, boxY + 18);
+      ctx.lineTo(bx + 17, boxY + 38);
+      ctx.stroke();
+
+      // Bottom battery charge gauge
+      ctx.fillStyle = '#0F172A';
+      ctx.fillRect(bx + 4, boxY + 70, boxW - 8, 5);
+      const ratio = Math.max(0, Math.min(1, charge / suitMax));
+      ctx.fillStyle = ratio > 0.5 ? '#10B981' : ratio > 0.2 ? '#F59E0B' : '#EF4444';
+      ctx.fillRect(bx + 5, boxY + 71, (boxW - 10) * ratio, 3);
+
+      ctx.fillStyle = isSuitCharging ? '#34D399' : '#94A3B8';
+      ctx.font = '700 8px "Barlow Condensed", sans-serif';
+      ctx.fillText(isSuitCharging ? `CHARGING ${charge}%` : `DOCKED ${charge}%`, bx + boxW / 2, boxY + 86);
+    } else {
+      // Locked / Not yet acquired
+      ctx.fillStyle = '#16191E';
+      ctx.fillRect(bx + 6, boxY + 26, boxW - 12, 46);
+      ctx.strokeStyle = '#2B3037';
+      ctx.strokeRect(bx + 6, boxY + 26, boxW - 12, 46);
+      ctx.fillStyle = '#525B67';
+      ctx.font = '600 7.5px "JetBrains Mono", monospace';
+      ctx.fillText('LOCKED', bx + boxW / 2, boxY + 52);
+    }
+  }
+
+  // 2. Station 6: Power Bank Wall Cradle / Box
+  const pbx = startX + 5 * 54;
+  const inBunker = Boolean(p.powerBankInBunker);
+  const bankCharge = Math.round(p.powerBankCharge ?? 0);
+  const isBankCharging = inBunker && bankCharge < bankMax && world.crisis?.kind !== 'GENERATOR';
+
+  ctx.fillStyle = '#0E1114';
+  ctx.fillRect(pbx, boxY, boxW, boxH);
+  ctx.strokeStyle = inBunker ? '#38BDF8' : '#F59E0B';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(pbx, boxY, boxW, boxH);
+
+  // Box header label
+  ctx.fillStyle = inBunker ? '#0369A1' : '#78350F';
+  ctx.fillRect(pbx, boxY, boxW, 14);
+  ctx.fillStyle = '#F3EFE6';
+  ctx.font = '700 8.5px "Barlow Condensed", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('PWR BANK', pbx + boxW / 2, boxY + 10);
+
+  // Status LED
+  const bankPulse = isBankCharging ? 0.5 + 0.5 * Math.sin(now * 6) : 0;
+  ctx.fillStyle = isBankCharging ? `rgba(56, 189, 248, ${0.4 + bankPulse * 0.6})` : inBunker ? '#38BDF8' : '#78350F';
+  ctx.beginPath();
+  ctx.arc(pbx + boxW / 2, boxY + 18, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (inBunker) {
+    // POWER BANK IS DOCKED IN THE WALL BOX!
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(pbx + 8, boxY + 26, 30, 40);
+    ctx.fillStyle = '#0284C7';
+    ctx.fillRect(pbx + 10, boxY + 28, 26, 36);
+
+    // Cyan glowing LED charge bars
+    const bRatio = Math.max(0, Math.min(1, bankCharge / (bankMax || 60)));
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(pbx + 13, boxY + 34, 20 * bRatio, 4);
+    ctx.fillRect(pbx + 13, boxY + 42, 20 * bRatio, 4);
+
+    // Wall charging cables plugged in
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pbx + 8, boxY + 18);
+    ctx.lineTo(pbx + 23, boxY + 28);
+    ctx.stroke();
+
+    ctx.fillStyle = isBankCharging ? '#38BDF8' : '#7DD3FC';
+    ctx.font = '700 8px "Barlow Condensed", sans-serif';
+    ctx.fillText(isBankCharging ? `CHARGING ${bankCharge}%` : `DOCKED ${bankCharge}%`, pbx + boxW / 2, boxY + 86);
+  } else {
+    // EMPTY BOX! Player took the power bank into field gear!
+    ctx.fillStyle = '#D97706';
+    ctx.fillRect(pbx + 14, boxY + 45, 5, 10);
+    ctx.fillRect(pbx + 27, boxY + 45, 5, 10);
+
+    ctx.fillStyle = '#64748B';
+    ctx.font = '600 7.5px "JetBrains Mono", monospace';
+    ctx.fillText('[EMPTY]', pbx + boxW / 2, boxY + 38);
+    ctx.fillStyle = '#F59E0B';
+    ctx.font = '700 8px "Barlow Condensed", sans-serif';
+    ctx.fillText('CARRIED', pbx + boxW / 2, boxY + 86);
+  }
+}
+
 function renderBunkerRoomScene(
   ctx: CanvasRenderingContext2D,
   world: WorldState,
@@ -862,20 +1154,8 @@ function renderBunkerRoomScene(
     // Airlock Exit to Town
     drawDoorFrame(ctx, 56, 'EXIT TO TOWN', '#E59838');
 
-    // Suit Charging Dock Pod
-    ctx.fillStyle = '#29323D';
-    ctx.fillRect(175, INTERIOR_FLOOR_Y - 115, 82, 115);
-    ctx.strokeStyle = '#38BDF8';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(179, INTERIOR_FLOOR_Y - 111, 74, 107);
-    ctx.fillStyle = '#EAB308';
-    ctx.fillRect(206, INTERIOR_FLOOR_Y - 82, 20, 34);
-    ctx.fillStyle = '#38BDF8';
-    ctx.fillRect(209, INTERIOR_FLOOR_Y - 96, 14, 12);
-    ctx.fillStyle = '#93C5FD';
-    ctx.font = '700 10px "Barlow Condensed", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('SUIT CHARGER', 216, INTERIOR_FLOOR_Y - 122);
+    // 5 Wall Suit Charging Station Boxes & Power Bank Cradle beside Exit
+    drawBunkerChargingStationWall(ctx, world, now);
 
     // 5 Real Armored Room Doors leading to separate room scenes!
     for (const d of HALL_DOORS) {

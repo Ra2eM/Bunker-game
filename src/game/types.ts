@@ -331,6 +331,7 @@ export interface Player {
   lastSuitOutfit?: OutfitId;
   suitCharges: Record<OutfitId, number>;
   powerBankInBunker?: boolean;
+  sleepCooldownTimer?: number;
 }
 
 export interface Upgrades {

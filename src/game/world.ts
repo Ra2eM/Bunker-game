@@ -127,6 +127,14 @@ export function getPowerBankMax(upgrades: Upgrades): number {
   return 60 + (upgrades.powerBankLevel ?? 0) * 40;
 }
 
+export function getUpgradeCost(level: number): {scrap: number; fuel: number; core: number} {
+  return {
+    scrap: Math.max(1, 2 + Math.floor(level * 0.25)),
+    fuel: Math.max(0, Math.floor(level * 0.12)),
+    core: Math.max(1, 1 + Math.floor(level * 0.1)),
+  };
+}
+
 export function sumSupplies(s: Supplies): number {
   return (
     s.food +

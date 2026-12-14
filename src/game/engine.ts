@@ -1,4 +1,5 @@
 import {
+  ALL_STATION_OUTFITS,
   enterBunkerScene,
   enterShopScene,
   getBunkerRoomTitle,
@@ -264,11 +265,10 @@ export function stepActiveCharging(world: WorldState, dt: number) {
       return;
     }
     const room = world.interior.bunkerRoom ?? 'HALL';
-    const dockX = room === 'GENERATOR' ? 760 : 216;
-    if (
-      (room !== 'HALL' && room !== 'GENERATOR') ||
-      Math.abs(world.interior.playerX + 13 - dockX) > 95
-    ) {
+    const inRange =
+      (room === 'HALL' && world.interior.playerX >= 115 && world.interior.playerX <= 505) ||
+      (room === 'GENERATOR' && Math.abs(world.interior.playerX + 13 - 760) <= 95);
+    if (!inRange) {
       world.activeCharging = null;
       setToast(world, 'Stepped away from Station—charging paused.', 2.2);
       return;
@@ -499,8 +499,7 @@ export function useFieldMed(world: WorldState): boolean {
 }
 
 function maybeCreateCrisis(day: number): BunkerCrisis | null {
-  if (day < 2) return null;
-  if (day % 2 !== 0 && Math.random() > 0.55) return null;
+  if (day < 10 || day % 10 !== 0) return null;
 
   const pool: BunkerCrisis[] = [
     {
@@ -525,7 +524,7 @@ function maybeCreateCrisis(day: number): BunkerCrisis | null {
       fuelCost: 1,
     },
   ];
-  return pool[(day + Math.floor(Math.random() * 3)) % pool.length];
+  return pool[Math.floor(day / 10) % pool.length];
 }
 
 export function startNextDay(world: WorldState): {
@@ -534,6 +533,7 @@ export function startNextDay(world: WorldState): {
   world.day += 1;
   world.dayTimeLeft = world.dayDuration;
   world.stormActive = false;
+  world.player.sleepCooldownTimer = 25;
 
   const inBunker = world.survivors.filter((s) => s.status === 'IN_BUNKER');
   const lostSurvivors: string[] = [];
@@ -626,8 +626,23 @@ export function startNextDay(world: WorldState): {
   world.player.radiation = Math.max(0, world.player.radiation - 45);
   world.activeCharging = null;
   if (hasPower) {
-    world.player.suitCharge = suitMax;
     world.player.powerBankCharge = bankMax;
+    if (!world.player.suitCharges) {
+      world.player.suitCharges = {
+        SCAVENGER_COAT: 100,
+        HAZMAT_SUIT: suitMax,
+        RIOT_ARMOR: suitMax,
+        RUNNER_PARKA: suitMax,
+        EXO_SUIT: suitMax,
+      };
+    } else {
+      for (const oid of ALL_STATION_OUTFITS) {
+        if (world.player.ownedOutfits.includes(oid)) {
+          world.player.suitCharges[oid] = suitMax;
+        }
+      }
+    }
+    world.player.suitCharge = world.player.suitCharges[world.player.equippedOutfit] ?? suitMax;
   }
   for (const st of world.structures ?? []) {
     if (
@@ -2432,6 +2447,8 @@ export function renderWorld(
     ctx.fillRect(sp.x - 18, GROUND_Y - 4, 36, 6);
   }
 
+  const cityRepair = Math.min(1.0, Math.max(0, (world.day - 1) / 499));
+
   // Town Props
   for (const prop of world.props) {
     if (prop.x + prop.w < camX - 80 || prop.x > camX + viewW + 80) continue;
@@ -2457,9 +2474,10 @@ export function renderWorld(
           for (let c = 0; c < cols; c++) {
             const wx = prop.x + 26 + c * 56;
             const wy = prop.y + 22 + r * 58;
-            ctx.fillStyle = '#131518';
+            const lit = cityRepair > 0.1 && (r * 3 + c * 7) % 5 < Math.floor(cityRepair * 5);
+            ctx.fillStyle = lit ? '#FBBF24' : '#131518';
             ctx.fillRect(wx, wy, 28, 36);
-            ctx.strokeStyle = '#333840';
+            ctx.strokeStyle = lit ? '#F59E0B' : '#333840';
             ctx.lineWidth = 1.5;
             ctx.strokeRect(wx, wy, 28, 36);
           }

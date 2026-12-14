@@ -17,7 +17,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import {Survivor, Upgrades, WorldState} from '../game/types';
-import {getPowerBankMax, getSuitMaxCharge} from '../game/world';
+import {getPowerBankMax, getSuitMaxCharge, getUpgradeCost} from '../game/world';
 
 interface BunkerModalProps {
   world: WorldState;
@@ -41,14 +41,6 @@ interface BunkerModalProps {
 }
 
 const BUNKER_ART = '/src/assets/images/bunker_interior_panel_1797172128248.jpg';
-
-function getUpgradeCost(level: number): {scrap: number; fuel: number; core: number} {
-  return {
-    scrap: 2 + level * 2,
-    fuel: 1 + level,
-    core: 1 + level * 2,
-  };
-}
 
 export function BunkerModal({
   world,
@@ -616,10 +608,13 @@ export function BunkerModal({
             </button>
             <button
               type="button"
+              disabled={(world.player.sleepCooldownTimer ?? 0) > 0}
               onClick={onStartNextDay}
-              className="min-h-[42px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] text-xs font-bold transition whitespace-nowrap"
+              className="min-h-[42px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:hover:bg-amber-500 text-[#111315] text-xs font-bold transition whitespace-nowrap"
             >
-              Rest & Start Day {world.day + 1}
+              {(world.player.sleepCooldownTimer ?? 0) > 0
+                ? `Awake Cooldown (${Math.ceil(world.player.sleepCooldownTimer!)}s)`
+                : `Rest & Start Day ${world.day + 1}`}
             </button>
           </div>
         </div>

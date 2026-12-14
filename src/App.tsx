@@ -69,6 +69,7 @@ import {
   createInitialWorld,
   getPowerBankMax,
   getSuitMaxCharge,
+  getUpgradeCost,
 } from './game/world';
 
 export default function App() {
@@ -688,10 +689,11 @@ export default function App() {
   const handleUpgrade = (key: keyof Upgrades) =>
     mutateWorld((w) => {
       const lvl = w.upgrades[key] ?? 0;
-      if (lvl >= 3) return;
-      const scrapCost = 2 + lvl * 2;
-      const fuelCost = 1 + lvl;
-      const coreCost = 1 + lvl * 2;
+      if (lvl >= 75) {
+        setToast(w, 'This upgrade has reached the maximum level (75)!', 2.5);
+        return;
+      }
+      const {scrap: scrapCost, fuel: fuelCost, core: coreCost} = getUpgradeCost(lvl);
       const totalCores = (w.bunkerSupplies.core ?? 0) + (w.backpack.core ?? 0);
       if (
         w.bunkerSupplies.scrap >= scrapCost &&
@@ -720,6 +722,12 @@ export default function App() {
     });
 
   const handleStartNextDay = () => {
+    const p = worldRef.current.player;
+    if ((p.sleepCooldownTimer ?? 0) > 0) {
+      const rem = Math.ceil(p.sleepCooldownTimer!);
+      setToast(worldRef.current, `Not tired yet! Stay awake for ${rem}s before resting again.`, 2.5);
+      return;
+    }
     sound.unlock();
     startNextDay(worldRef.current);
     saveWorld(worldRef.current);
@@ -728,6 +736,12 @@ export default function App() {
   };
 
   const handleSleepBunk = () => {
+    const p = worldRef.current.player;
+    if ((p.sleepCooldownTimer ?? 0) > 0) {
+      const rem = Math.ceil(p.sleepCooldownTimer!);
+      setToast(worldRef.current, `Not tired yet! Stay awake for ${rem}s before resting again.`, 2.5);
+      return;
+    }
     sound.unlock();
     startNextDay(worldRef.current);
     sound.playPickup(true);
@@ -736,32 +750,9 @@ export default function App() {
   };
 
   // Room & NPC actions inside Bunker
-  const handleRechargeSuit = () =>
-    mutateWorld((w) => {
-      if (w.crisis?.kind === 'GENERATOR') {
-        setToast(
-          w,
-          'Generator Fault! Repair the Generator Room before recharging suits.',
-          3.5
-        );
-        return;
-      }
-      const suitMax = getSuitMaxCharge(w.upgrades);
-      const bankMax = getPowerBankMax(w.upgrades);
-      if (
-        w.player.suitCharge >= suitMax &&
-        (w.player.powerBankCharge ?? 0) >= bankMax
-      ) {
-        setToast(w, 'Suit Battery & Portable Power Bank are already full.', 2.4);
-        return;
-      }
-      startTimedCharging(w, {
-        target: 'BUNKER_DOCK',
-        label: 'Bunker Dock Charging',
-        progress: 0,
-        ratePerSec: 26,
-      });
-    });
+  const handleRechargeSuit = () => {
+    setScreen('WARDROBE');
+  };
 
   const handleUseCafeteria = () =>
     mutateWorld((w) => {
