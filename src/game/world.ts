@@ -1,8 +1,10 @@
-import { OUTFITS } from './items';
 import {
   BunkerSite,
   ChargeStation,
   DesertBuilding,
+  DesertResources,
+  DesertTraveler,
+  DigSite,
   Hazard,
   LootContainer,
   MapStructure,
@@ -20,6 +22,9 @@ import {
 } from './types';
 
 export const WORLD_WIDTH = 14000;
+export const DESERT_WORLD_WIDTH = 7200;
+export const DESERT_TENT_X = 3600;
+export const DESERT_DAY_DURATION = 180;
 export const GROUND_Y = 460;
 export const TUNNEL_FLOOR_Y = 615;
 export const BUNKER_X = 160;
@@ -176,6 +181,59 @@ export function getChapter1Status(world: WorldState) {
     upgradesOk,
     canFinish: dayOk && bunkersOk && survivorsOk && suitsOk && upgradesOk,
   };
+}
+
+export function emptyDesertResources(): DesertResources {
+  return {
+    stone: 0,
+    coal: 0,
+    iron: 0,
+    forgedTools: 0,
+    food: 0,
+    water: 0,
+  };
+}
+
+export function sumDesertResources(r: DesertResources): number {
+  return r.stone + r.coal + r.iron + r.forgedTools + r.food + r.water;
+}
+
+export function getDesertToolName(tier: number): string {
+  if (tier >= 4) return 'Steel Master Shovel-Pick';
+  if (tier === 3) return 'Iron Shovel & Pickaxe';
+  if (tier === 2) return 'Stone Pick-Shovel';
+  return 'Camp Shovel';
+}
+
+export function getDesertCivilizationScore(world: WorldState): number {
+  const buildings = world.desertBuildings ?? [];
+  let points = 0;
+  for (const b of buildings) {
+    if (b.built) {
+      points += (b.civValue ?? 8) + Math.max(0, b.level - 1) * 2;
+    }
+  }
+  const residents = (world.desertTravelers ?? []).filter(
+    (t) => t.status === 'RESIDENT'
+  ).length;
+  points += residents * 4;
+  return Math.max(0, Math.min(100, Math.round(points)));
+}
+
+export function getDesertTravelerSpawnChance(world: WorldState): number {
+  const civ = getDesertCivilizationScore(world);
+  return Math.min(0.92, 0.2 + civ * 0.0072);
+}
+
+export function getDesertTravelerStayChance(
+  world: WorldState,
+  traveler: DesertTraveler
+): number {
+  const civ = getDesertCivilizationScore(world);
+  return Math.min(
+    0.92,
+    Math.max(0.14, 0.16 + civ * 0.0072 + (traveler.stayChanceBonus ?? 0))
+  );
 }
 
 export function sumSupplies(s: Supplies): number {
@@ -1731,439 +1789,557 @@ export function createInitialSurvivors(): Survivor[] {
 export function createDesertBuildings(): DesertBuilding[] {
   return [
     {
-      id: 'db_outpost',
-      kind: 'OUTPOST_CAMP',
-      name: 'Solar Nomad Camp',
-      desc: 'Starter desert headquarters with shaded tents, workbench & water cistern.',
-      x: 340,
-      built: true,
-      level: 1,
-      scrapCost: 0,
-      fuelCost: 0,
-      capsCost: 0,
-      dailyCaps: 10,
-      dailyFood: 1,
-      dailyWater: 1,
-      settlersAdded: 5,
-    },
-    {
       id: 'db_condenser',
       kind: 'WATER_CONDENSER',
-      name: 'Moisture Condenser',
-      desc: 'Extracts clean drinking water from desert night air (+3 Water/day).',
-      x: 760,
+      name: 'Stone Well & Cistern',
+      desc: 'Draws cool groundwater beneath the dunes (+3 Water/day). Boosts town appeal.',
+      x: 3180,
       built: false,
       level: 0,
-      scrapCost: 4,
-      fuelCost: 2,
-      capsCost: 20,
-      dailyWater: 3,
-      settlersAdded: 4,
-    },
-    {
-      id: 'db_solar',
-      kind: 'SOLAR_ARRAY',
-      name: 'Mirage Solar Grid',
-      desc: 'Powers the desert settlement and charges suits & rovers (+20 Caps/day).',
-      x: 1180,
-      built: false,
-      level: 0,
-      scrapCost: 5,
-      fuelCost: 2,
-      capsCost: 25,
-      dailyCaps: 20,
-      settlersAdded: 3,
-    },
-    {
-      id: 'db_farm',
-      kind: 'DESERT_FARM',
-      name: 'Oasis Hydro-Farm',
-      desc: 'Shaded greenhouse domes growing figs, grains & greens (+4 Food/day).',
-      x: 1640,
-      built: false,
-      level: 0,
+      stoneCost: 6,
+      coalCost: 2,
+      ironCost: 0,
+      toolCost: 0,
       scrapCost: 6,
-      fuelCost: 3,
-      capsCost: 30,
-      dailyFood: 4,
-      settlersAdded: 6,
+      fuelCost: 2,
+      capsCost: 0,
+      buildTimeTotal: 14,
+      dailyWater: 3,
+      settlersAdded: 2,
+      civValue: 8,
+    },
+    {
+      id: 'db_outpost',
+      kind: 'OUTPOST_CAMP',
+      name: 'Settler Cabins',
+      desc: 'Shaded sandstone cottages giving travelers a real home (+2 Food/day).',
+      x: 4020,
+      built: false,
+      level: 0,
+      stoneCost: 8,
+      coalCost: 2,
+      ironCost: 1,
+      toolCost: 0,
+      scrapCost: 8,
+      fuelCost: 2,
+      capsCost: 0,
+      buildTimeTotal: 18,
+      dailyFood: 2,
+      settlersAdded: 3,
+      civValue: 10,
     },
     {
       id: 'db_workshop',
       kind: 'WORKSHOP',
-      name: 'Sandforge Workshop',
-      desc: 'Recycles dune salvage into refined scrap & parts (+4 Scrap/day).',
-      x: 2120,
+      name: 'Town Smithy & Kiln',
+      desc: 'Stone furnace that refines iron and coal daily (+2 Stone, +1 Coal/day).',
+      x: 3360,
       built: false,
       level: 0,
-      scrapCost: 8,
+      stoneCost: 10,
+      coalCost: 4,
+      ironCost: 2,
+      toolCost: 0,
+      scrapCost: 10,
       fuelCost: 4,
-      capsCost: 40,
-      dailyScrap: 4,
-      settlersAdded: 5,
+      capsCost: 0,
+      buildTimeTotal: 20,
+      dailyStone: 2,
+      dailyCoal: 1,
+      settlersAdded: 2,
+      civValue: 9,
+    },
+    {
+      id: 'db_farm',
+      kind: 'DESERT_FARM',
+      name: 'Oasis Terrace Farm',
+      desc: 'Irrigated plots growing desert grain, figs & melons (+4 Food, +1 Water/day).',
+      x: 2680,
+      built: false,
+      level: 0,
+      stoneCost: 10,
+      coalCost: 2,
+      ironCost: 2,
+      toolCost: 0,
+      scrapCost: 10,
+      fuelCost: 2,
+      capsCost: 0,
+      buildTimeTotal: 22,
+      dailyFood: 4,
+      dailyWater: 1,
+      settlersAdded: 3,
+      civValue: 10,
+    },
+    {
+      id: 'db_solar',
+      kind: 'SOLAR_ARRAY',
+      name: 'Stone Bakery & Hearths',
+      desc: 'Warm communal ovens feeding newcomers and drawing passing caravans (+3 Food/day).',
+      x: 4460,
+      built: false,
+      level: 0,
+      stoneCost: 12,
+      coalCost: 5,
+      ironCost: 2,
+      toolCost: 0,
+      scrapCost: 12,
+      fuelCost: 5,
+      capsCost: 0,
+      buildTimeTotal: 24,
+      dailyFood: 3,
+      settlersAdded: 3,
+      civValue: 9,
     },
     {
       id: 'db_bazaar',
       kind: 'BAZAAR',
-      name: 'Sunstone Bazaar',
-      desc: 'Caravan trading hub attracting merchants from across the dunes (+45 Caps/day).',
-      x: 2640,
+      name: 'Caravan Square',
+      desc: 'Bustling desert market attracting merchants and settlers (+2 Stone, +2 Coal/day).',
+      x: 2150,
       built: false,
       level: 0,
-      scrapCost: 9,
+      stoneCost: 14,
+      coalCost: 4,
+      ironCost: 4,
+      toolCost: 1,
+      scrapCost: 14,
       fuelCost: 4,
-      capsCost: 45,
-      dailyCaps: 45,
-      settlersAdded: 8,
+      capsCost: 0,
+      buildTimeTotal: 26,
+      dailyStone: 2,
+      dailyCoal: 2,
+      settlersAdded: 4,
+      civValue: 10,
     },
     {
       id: 'db_clinic',
       kind: 'CLINIC',
-      name: 'Oasis Med-Clinic',
-      desc: 'Cool sandstone infirmary keeping settlers healthy (+2 Food, +2 Water/day).',
-      x: 3160,
+      name: 'Desert Apothecary',
+      desc: 'Cool shaded clinic keeping residents healthy (+2 Food, +3 Water/day).',
+      x: 4940,
       built: false,
       level: 0,
-      scrapCost: 10,
+      stoneCost: 16,
+      coalCost: 5,
+      ironCost: 5,
+      toolCost: 1,
+      scrapCost: 16,
       fuelCost: 5,
-      capsCost: 50,
+      capsCost: 0,
+      buildTimeTotal: 28,
       dailyFood: 2,
-      dailyWater: 2,
-      settlersAdded: 6,
-    },
-    {
-      id: 'db_tower',
-      kind: 'WATCHTOWER',
-      name: 'Dune Watchtower',
-      desc: 'High sandstone beacon guiding lost desert caravans (+3 Scrap/day).',
-      x: 3680,
-      built: false,
-      level: 0,
-      scrapCost: 11,
-      fuelCost: 5,
-      capsCost: 55,
-      dailyScrap: 3,
-      settlersAdded: 5,
+      dailyWater: 3,
+      settlersAdded: 3,
+      civValue: 10,
     },
     {
       id: 'db_school',
       kind: 'SCHOOL',
-      name: 'Horizon Academy',
-      desc: 'Teaches desert engineering & agriculture to a new generation (+35 Caps/day).',
-      x: 4220,
+      name: 'Sandstone Schoolhouse',
+      desc: 'Teaches masonry, mining, and craft (+2 Iron, +2 Stone/day).',
+      x: 1650,
       built: false,
       level: 0,
-      scrapCost: 14,
+      stoneCost: 18,
+      coalCost: 6,
+      ironCost: 7,
+      toolCost: 2,
+      scrapCost: 18,
       fuelCost: 6,
-      capsCost: 70,
-      dailyCaps: 35,
-      settlersAdded: 10,
+      capsCost: 0,
+      buildTimeTotal: 30,
+      dailyStone: 2,
+      dailyIron: 2,
+      settlersAdded: 4,
+      civValue: 11,
+    },
+    {
+      id: 'db_tower',
+      kind: 'WATCHTOWER',
+      name: 'Lantern Watchtower',
+      desc: 'Guides distant travelers straight to your town (+2 Coal, +1 Iron/day).',
+      x: 5450,
+      built: false,
+      level: 0,
+      stoneCost: 20,
+      coalCost: 6,
+      ironCost: 8,
+      toolCost: 2,
+      scrapCost: 20,
+      fuelCost: 6,
+      capsCost: 0,
+      buildTimeTotal: 32,
+      dailyCoal: 2,
+      dailyIron: 1,
+      settlersAdded: 3,
+      civValue: 10,
     },
     {
       id: 'db_citadel',
       kind: 'CITADEL_HALL',
-      name: 'New Horizon Citadel',
-      desc: 'Monumental solar-powered capitol of your new desert civilization!',
-      x: 4820,
+      name: 'Sunstone Town Hall',
+      desc: 'Grand sandstone hall crowning your thriving desert town (+3 Food, +3 Water, +3 Iron/day).',
+      x: 5950,
       built: false,
       level: 0,
-      scrapCost: 20,
+      stoneCost: 28,
+      coalCost: 10,
+      ironCost: 12,
+      toolCost: 3,
+      scrapCost: 28,
       fuelCost: 10,
-      capsCost: 120,
-      dailyCaps: 80,
-      dailyFood: 4,
-      dailyWater: 4,
-      dailyScrap: 4,
-      settlersAdded: 20,
+      capsCost: 0,
+      buildTimeTotal: 40,
+      dailyFood: 3,
+      dailyWater: 3,
+      dailyStone: 4,
+      dailyCoal: 2,
+      dailyIron: 3,
+      settlersAdded: 6,
+      civValue: 15,
     },
   ];
 }
 
-export function createChapter2World(prevWorld?: WorldState): WorldState {
+export function createDigSites(): DigSite[] {
+  return [
+    {
+      id: 'dig_w1',
+      kind: 'STONE_QUARRY',
+      name: 'West Sandstone Pit',
+      x: 2920,
+      y: GROUND_Y,
+      depth: 0,
+      maxDepth: 3,
+      digProgress: 0,
+      chargesLeft: 8,
+      maxCharges: 8,
+      minToolTier: 1,
+    },
+    {
+      id: 'dig_w2',
+      kind: 'COAL_SEAM',
+      name: 'West Coal Seam',
+      x: 2420,
+      y: GROUND_Y,
+      depth: 0,
+      maxDepth: 3,
+      digProgress: 0,
+      chargesLeft: 8,
+      maxCharges: 8,
+      minToolTier: 1,
+    },
+    {
+      id: 'dig_w3',
+      kind: 'IRON_DEPOSIT',
+      name: 'Red Ridge Iron Vein',
+      x: 1320,
+      y: GROUND_Y,
+      depth: 0,
+      maxDepth: 3,
+      digProgress: 0,
+      chargesLeft: 7,
+      maxCharges: 7,
+      minToolTier: 2,
+    },
+    {
+      id: 'dig_w4',
+      kind: 'DEEP_VEIN',
+      name: 'West Deep Mine',
+      x: 680,
+      y: GROUND_Y,
+      depth: 0,
+      maxDepth: 3,
+      digProgress: 0,
+      chargesLeft: 6,
+      maxCharges: 6,
+      minToolTier: 3,
+    },
+    {
+      id: 'dig_e1',
+      kind: 'STONE_QUARRY',
+      name: 'East Gravel Quarry',
+      x: 3820,
+      y: GROUND_Y,
+      depth: 0,
+      maxDepth: 3,
+      digProgress: 0,
+      chargesLeft: 8,
+      maxCharges: 8,
+      minToolTier: 1,
+    },
+    {
+      id: 'dig_e2',
+      kind: 'COAL_SEAM',
+      name: 'Black Dust Coal Seam',
+      x: 4240,
+      y: GROUND_Y,
+      depth: 0,
+      maxDepth: 3,
+      digProgress: 0,
+      chargesLeft: 8,
+      maxCharges: 8,
+      minToolTier: 1,
+    },
+    {
+      id: 'dig_e3',
+      kind: 'IRON_DEPOSIT',
+      name: 'Rust Canyon Iron Vein',
+      x: 4700,
+      y: GROUND_Y,
+      depth: 0,
+      maxDepth: 3,
+      digProgress: 0,
+      chargesLeft: 7,
+      maxCharges: 7,
+      minToolTier: 2,
+    },
+    {
+      id: 'dig_e4',
+      kind: 'DEEP_VEIN',
+      name: 'East Deep Iron Shaft',
+      x: 6420,
+      y: GROUND_Y,
+      depth: 0,
+      maxDepth: 3,
+      digProgress: 0,
+      chargesLeft: 6,
+      maxCharges: 6,
+      minToolTier: 3,
+    },
+  ];
+}
+
+const TRAVELER_PROFILES = [
+  {
+    name: 'Hana',
+    role: 'Well Digger',
+    coatColor: '#0EA5E9',
+    greeting: 'Been walking across the dry flats for days. Does your camp have steady shelter?',
+    desiredTrait: 'Stone Well & Cabins',
+    bonus: 0.04,
+  },
+  {
+    name: 'Tomas',
+    role: 'Iron Smith',
+    coatColor: '#EA580C',
+    greeting: 'Heard the ring of a shovel out here. A town with a forge could really thrive.',
+    desiredTrait: 'Town Smithy & Tools',
+    bonus: 0.03,
+  },
+  {
+    name: 'Mira',
+    role: 'Stone Mason',
+    coatColor: '#10B981',
+    greeting: 'Good sandstone in these dunes! Looking for a growing town that needs builders.',
+    desiredTrait: 'Active Town Buildings',
+    bonus: 0.05,
+  },
+  {
+    name: 'Eli',
+    role: 'Desert Baker',
+    coatColor: '#F59E0B',
+    greeting: 'Carry my own flour, just need warm hearths and neighbors to bake for.',
+    desiredTrait: 'Farm & Bakery',
+    bonus: 0.04,
+  },
+  {
+    name: 'Nadia',
+    role: 'Herbalist',
+    coatColor: '#A855F7',
+    greeting: 'Searching for a peaceful settlement away from the old ruins.',
+    desiredTrait: 'Apothecary & Cistern',
+    bonus: 0.03,
+  },
+  {
+    name: 'Kael',
+    role: 'Caravan Scout',
+    coatColor: '#EC4899',
+    greeting: 'I map safe trails across the sand. Your camp looks promising—worth settling?',
+    desiredTrait: 'Watchtower & Square',
+    bonus: 0.04,
+  },
+  {
+    name: 'Soren',
+    role: 'Carpenter',
+    coatColor: '#14B8A6',
+    greeting: 'Got timber beams and spare nails. Need hands to raise roofs?',
+    desiredTrait: 'Settler Cabins',
+    bonus: 0.05,
+  },
+  {
+    name: 'Lina',
+    role: 'Teacher',
+    coatColor: '#6366F1',
+    greeting: 'If folks settle here for good, someone ought to teach the young ones.',
+    desiredTrait: 'Schoolhouse & Hall',
+    bonus: 0.03,
+  },
+];
+
+export function createDesertTravelerCandidate(
+  seed = Math.floor(Math.random() * 1000),
+  spawnNearTent = false
+): DesertTraveler {
+  const prof = TRAVELER_PROFILES[seed % TRAVELER_PROFILES.length];
+  const fromLeft = seed % 2 === 0;
+  const x = spawnNearTent
+    ? fromLeft
+      ? DESERT_TENT_X - 280
+      : DESERT_TENT_X + 280
+    : fromLeft
+    ? 480 + (seed % 400)
+    : DESERT_WORLD_WIDTH - 480 - (seed % 400);
+
+  return {
+    id: `trav_${Date.now()}_${seed}_${Math.floor(Math.random() * 999)}`,
+    name: prof.name,
+    role: prof.role,
+    coatColor: prof.coatColor,
+    x,
+    y: GROUND_Y - 38,
+    vx: 0,
+    vy: 0,
+    facing: fromLeft ? 1 : -1,
+    onGround: true,
+    greeting: prof.greeting,
+    desiredTrait: prof.desiredTrait,
+    status: 'VISITING',
+    stayChanceBonus: prof.bonus,
+    pauseTimer: 0.8,
+    targetX: DESERT_TENT_X + (fromLeft ? -140 : 140),
+    talkedToday: false,
+  };
+}
+
+export function createChapter2World(_prevWorld?: WorldState): WorldState {
   const base = createInitialWorld();
   const desertBuildings = createDesertBuildings();
-  const desertWidth = 6400;
-
-  const ownedOutfits = prevWorld?.player.ownedOutfits?.length
-    ? [...prevWorld.player.ownedOutfits]
-    : ['SCAVENGER_COAT', 'HAZMAT_SUIT', 'RIOT_ARMOR', 'RUNNER_PARKA', 'EXO_SUIT'] as WorldState['player']['ownedOutfits'];
-  const ownedWeapons = prevWorld?.player.ownedWeapons?.length
-    ? [...prevWorld.player.ownedWeapons]
-    : ['CROWBAR', 'PISTOL', 'SHOTGUN'] as WorldState['player']['ownedWeapons'];
-  const upgrades: Upgrades = prevWorld?.upgrades
-    ? {...prevWorld.upgrades}
-    : {
-        bootsLevel: 25,
-        maskLevel: 25,
-        packLevel: 25,
-        crowbarLevel: 25,
-        powerBankLevel: 25,
-        suitCapLevel: 25,
-        hullArmorLevel: 25,
-        solarGridLevel: 25,
-        hydroponicsLevel: 25,
-        scavengerRadarLevel: 25,
-      };
+  const digSites = createDigSites();
+  const desertWidth = DESERT_WORLD_WIDTH;
+  const tentX = DESERT_TENT_X;
 
   const desertPlatforms: Platform[] = [
     {id: 'dg1', x: -120, y: GROUND_Y, w: desertWidth + 240, h: 80, kind: 'GROUND'},
     {id: 'dwall_l', x: -120, y: -120, w: 80, h: 720, kind: 'CONCRETE'},
     {id: 'dwall_r', x: desertWidth, y: -120, w: 120, h: 720, kind: 'CONCRETE'},
-    {id: 'dp1', x: 540, y: 370, w: 150, h: 16, kind: 'ONE_WAY'},
-    {id: 'dp2', x: 1020, y: 335, w: 180, h: 16, kind: 'ONE_WAY'},
-    {id: 'dp3', x: 1520, y: 350, w: 160, h: 16, kind: 'ONE_WAY'},
-    {id: 'dp4', x: 2420, y: 345, w: 180, h: 16, kind: 'ONE_WAY'},
-    {id: 'dp5', x: 3540, y: 310, w: 190, h: 16, kind: 'ONE_WAY'},
-    {id: 'dp6', x: 4600, y: 330, w: 220, h: 16, kind: 'ONE_WAY'},
+    // Natural sandstone ledges left and right of tent
+    {id: 'dp_w1', x: 960, y: 375, w: 150, h: 14, kind: 'ONE_WAY'},
+    {id: 'dp_w2', x: 1880, y: 360, w: 160, h: 14, kind: 'ONE_WAY'},
+    {id: 'dp_w3', x: 2820, y: 380, w: 140, h: 14, kind: 'ONE_WAY'},
+    {id: 'dp_e1', x: 4320, y: 380, w: 150, h: 14, kind: 'ONE_WAY'},
+    {id: 'dp_e2', x: 5180, y: 355, w: 170, h: 14, kind: 'ONE_WAY'},
+    {id: 'dp_e3', x: 6160, y: 370, w: 160, h: 14, kind: 'ONE_WAY'},
   ];
 
-  const desertStations: ChargeStation[] = [
-    {
-      id: 'dcs_1',
-      name: 'Nomad Solar Spire',
-      district: 'Sunstone Flats',
-      x: 490,
-      y: GROUND_Y,
-      online: true,
-    },
-    {
-      id: 'dcs_2',
-      name: 'Bazaar Solar Tower',
-      district: 'Oasis Basin',
-      x: 2420,
-      y: GROUND_Y,
-      online: true,
-    },
-    {
-      id: 'dcs_3',
-      name: 'Citadel Array',
-      district: 'New Horizon Mesa',
-      x: 4540,
-      y: GROUND_Y,
-      online: true,
-    },
-  ];
-
-  const desertVehicles: TransportVehicle[] = [
-    {
-      id: 'dveh_1',
-      name: 'Dune Solar Buggy',
-      kind: 'E_BUGGY',
-      x: 610,
-      y: GROUND_Y - 34,
-      vx: 0,
-      vy: 0,
-      w: 58,
-      h: 34,
-      facing: 1,
-      onGround: true,
-      battery: 100,
-      maxBattery: 100,
-      speedMult: 1.8,
-      radShieldBonus: 0.4,
-      color: '#F59E0B',
-    },
-    {
-      id: 'dveh_2',
-      name: 'Sand Solar Van',
-      kind: 'SOLAR_VAN',
-      x: 2280,
-      y: GROUND_Y - 42,
-      vx: 0,
-      vy: 0,
-      w: 78,
-      h: 42,
-      facing: 1,
-      onGround: true,
-      battery: 120,
-      maxBattery: 120,
-      speedMult: 1.9,
-      radShieldBonus: 0.65,
-      color: '#10B981',
-    },
-  ];
-
-  const desertContainers: LootContainer[] = [
-    {
-      id: 'dlc_1',
-      x: 620,
-      y: 370,
-      kind: 'TOOL_CHEST',
-      rarity: 'UNCOMMON',
-      searched: false,
-      rewardSupply: 'SCRAP',
-      rewardAmount: 5,
-      rewardCaps: 25,
-    },
-    {
-      id: 'dlc_2',
-      x: 1110,
-      y: 335,
-      kind: 'SAFE',
-      rarity: 'RARE',
-      searched: false,
-      rewardSupply: 'FUEL',
-      rewardAmount: 4,
-      rewardCaps: 35,
-    },
-    {
-      id: 'dlc_3',
-      x: 1600,
-      y: 350,
-      kind: 'FRIDGE',
-      rarity: 'UNCOMMON',
-      searched: false,
-      rewardSupply: 'WATER',
-      rewardAmount: 4,
-      rewardCaps: 20,
-    },
-    {
-      id: 'dlc_4',
-      x: 2510,
-      y: 345,
-      kind: 'SAFE',
-      rarity: 'EPIC',
-      searched: false,
-      rewardSupply: 'SCRAP',
-      rewardAmount: 8,
-      rewardCaps: 50,
-    },
-    {
-      id: 'dlc_5',
-      x: 3630,
-      y: 310,
-      kind: 'TOOL_CHEST',
-      rarity: 'RARE',
-      searched: false,
-      rewardSupply: 'FUEL',
-      rewardAmount: 5,
-      rewardCaps: 40,
-    },
-    {
-      id: 'dlc_6',
-      x: 4700,
-      y: 330,
-      kind: 'SAFE',
-      rarity: 'EPIC',
-      searched: false,
-      rewardSupply: 'SCRAP',
-      rewardAmount: 10,
-      rewardCaps: 60,
-    },
-  ];
-
-  const desertSupplies: SupplyNode[] = [
-    {id: 'ds_1', x: 920, y: GROUND_Y - 24, kind: 'SCRAP', amount: 4, rarity: 'COMMON', collected: false, bobOffset: 0},
-    {id: 'ds_2', x: 1420, y: GROUND_Y - 24, kind: 'FUEL', amount: 3, rarity: 'UNCOMMON', collected: false, bobOffset: 1},
-    {id: 'ds_3', x: 1940, y: GROUND_Y - 24, kind: 'SCRAP', amount: 5, rarity: 'UNCOMMON', collected: false, bobOffset: 2},
-    {id: 'ds_4', x: 2920, y: GROUND_Y - 24, kind: 'WATER', amount: 4, rarity: 'RARE', collected: false, bobOffset: 3},
-    {id: 'ds_5', x: 3420, y: GROUND_Y - 24, kind: 'SCRAP', amount: 6, rarity: 'RARE', collected: false, bobOffset: 4},
-    {id: 'ds_6', x: 4020, y: GROUND_Y - 24, kind: 'FUEL', amount: 4, rarity: 'RARE', collected: false, bobOffset: 5},
-    {id: 'ds_7', x: 5180, y: GROUND_Y - 24, kind: 'SCRAP', amount: 8, rarity: 'EPIC', collected: false, bobOffset: 6},
-  ];
-
-  const desertBunkers: BunkerSite[] = [
-    {
-      id: 'bunker_ch2',
-      name: 'Nomad Solar Outpost',
-      district: 'Sunstone Desert',
-      x: 200,
-      built: true,
-      cost: {scrap: 0, fuel: 0, food: 0, water: 0},
-    },
-  ];
-
-  const settledSurvivors = createInitialSurvivors().map((s) => ({
-    ...s,
-    status: 'IN_BUNKER' as const,
-    homeBunkerId: 'bunker_ch2',
-    health: 100,
-    hunger: 100,
-    thirst: 100,
-    radiation: 0,
-  }));
-
-  const suitMax = getSuitMaxCharge(upgrades);
-  const bankMax = getPowerBankMax(upgrades);
+  // Fresh, clean Chapter 2 state — all Chapter 1 upgrades, suits, weapons, bunkers, crates, shops wiped clean!
+  const resetUpgrades: Upgrades = {
+    bootsLevel: 0,
+    maskLevel: 0,
+    packLevel: 0,
+    crowbarLevel: 0,
+    powerBankLevel: 0,
+    suitCapLevel: 0,
+    hullArmorLevel: 0,
+    solarGridLevel: 0,
+    hydroponicsLevel: 0,
+    scavengerRadarLevel: 0,
+  };
 
   return {
     ...base,
     chapter: 2,
     day: 1,
-    dayTimeLeft: DAY_DURATION,
+    dayTimeLeft: DESERT_DAY_DURATION,
+    dayDuration: DESERT_DAY_DURATION,
     stormActive: false,
     worldWidth: desertWidth,
-    bunkerX: 200,
+    bunkerX: tentX,
     bunkerY: GROUND_Y,
+    tentX,
     scene: 'TOWN',
-    activeBunkerId: 'bunker_ch2',
-    returnTownX: 245,
+    activeBunkerId: 'tent_camp',
+    activeShopId: null,
+    returnTownX: tentX,
     returnTownY: GROUND_Y - 42,
-    bunkers: desertBunkers,
-    shops: [
-      {
-        id: 'GROCER',
-        name: 'Oasis Market',
-        subtitle: 'Desert Rations & Clean Water',
-        keeperName: 'Old Sal',
-        keeperRole: 'Caravan Trader',
-        townX: 920,
-        accentColor: '#F59E0B',
-      },
-      {
-        id: 'HARDWARE',
-        name: 'Dune Forge',
-        subtitle: 'Building Steel, Fuel & Gear',
-        keeperName: 'Rocco',
-        keeperRole: 'Desert Builder',
-        townX: 1920,
-        accentColor: '#38BDF8',
-      },
-    ],
-    chargeStations: desertStations,
-    vehicles: desertVehicles,
+    bunkers: [],
+    shops: [],
+    chargeStations: [],
+    vehicles: [],
     structures: [],
+    storyLogs: [],
     platforms: desertPlatforms,
     props: [],
-    containers: desertContainers,
-    supplies: desertSupplies,
+    containers: [],
+    supplies: [],
     hazards: [],
-    survivors: settledSurvivors,
+    projectiles: [],
+    survivors: [],
     desertBuildings,
-    desertPopulation: 5,
-    caps: Math.max(85, prevWorld?.caps ?? 85),
-    upgrades,
-    bunkerSupplies: {
-      ...emptySupplies(),
-      food: 12,
-      water: 12,
-      medkit: 4,
-      radAway: 4,
-      fuel: 12,
-      scrap: 16,
-      core: 6,
+    desertPopulation: 0,
+    digSites,
+    desertTravelers: [createDesertTravelerCandidate(0, true)],
+    desertResources: {
+      stone: 2,
+      coal: 1,
+      iron: 0,
+      forgedTools: 0,
+      food: 4,
+      water: 4,
     },
+    tentStorage: {
+      stone: 4,
+      coal: 2,
+      iron: 0,
+      forgedTools: 0,
+      food: 6,
+      water: 6,
+    },
+    desertToolTier: 1,
+    desertSmithedCount: 0,
+    tentStorageLevel: 0,
+    activeCharging: null,
+    crisis: null,
+    caps: 0,
+    upgrades: resetUpgrades,
+    bunkerSupplies: emptySupplies(),
+    backpack: emptySupplies(),
     player: {
       ...base.player,
-      x: 245,
+      x: tentX + 18,
       y: GROUND_Y - 42,
-      equippedOutfit: prevWorld?.player.equippedOutfit ?? 'EXO_SUIT',
-      ownedOutfits,
-      equippedWeapon: prevWorld?.player.equippedWeapon ?? 'PISTOL',
-      ownedWeapons,
-      suitMaxCharge: suitMax,
-      suitCharge: suitMax,
-      powerBankMax: bankMax,
-      powerBankCharge: bankMax,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      hp: 100,
+      maxHp: 100,
+      hunger: 100,
+      stamina: 100,
       radiation: 0,
-      hp: 100 + OUTFITS[prevWorld?.player.equippedOutfit ?? 'EXO_SUIT'].maxHpBonus,
-      maxHp: 100 + OUTFITS[prevWorld?.player.equippedOutfit ?? 'EXO_SUIT'].maxHpBonus,
-      ammo: Math.max(18, prevWorld?.player.ammo ?? 18),
+      suitCharge: 100,
+      suitMaxCharge: 100,
+      powerBankCharge: 0,
+      powerBankMax: 0,
+      armorShield: 0,
+      radPillsTimer: 0,
+      filterMaskTimer: 0,
+      ridingVehicleId: null,
+      ammo: 0,
+      equippedWeapon: 'CROWBAR',
+      ownedWeapons: [],
+      equippedOutfit: 'SCAVENGER_COAT',
+      ownedOutfits: [],
+      sleepCooldownTimer: 0,
+      nearBunker: false,
     },
+    totalRescuedAllTime: 0,
+    distanceTraveled: 0,
+    causeOfDeath: null,
+    activeInteraction: null,
     lastMessage:
-      'Chapter 2: The Sunstone Desert! Walk east to build your own Desert Civilization or press Build Civilization.',
-    lastMessageTimer: 7.0,
-    cameraX: 0,
+      'Chapter 2: New Beginning in the Sunstone Desert! Walk left or right of your Tent to dig Stone, Coal & Iron with your Shovel, forge tools, and build a town.',
+    lastMessageTimer: 7.5,
+    cameraX: Math.max(0, tentX - 420),
     cameraY: 0,
   };
 }
@@ -2309,10 +2485,44 @@ export function createInitialWorld(): WorldState {
 export function ensureWorldDefaults(world: WorldState): WorldState {
   world.chapter = world.chapter ?? 1;
   if (!world.desertBuildings) world.desertBuildings = createDesertBuildings();
+  if (world.chapter === 2) {
+    world.tentX = world.tentX ?? DESERT_TENT_X;
+    if (!world.digSites) world.digSites = createDigSites();
+    if (!world.desertTravelers) world.desertTravelers = [];
+    if (!world.desertResources) {
+      world.desertResources = {
+        stone: 2,
+        coal: 1,
+        iron: 0,
+        forgedTools: 0,
+        food: 4,
+        water: 4,
+      };
+    }
+    if (!world.tentStorage) {
+      world.tentStorage = {
+        stone: 4,
+        coal: 2,
+        iron: 0,
+        forgedTools: 0,
+        food: 6,
+        water: 6,
+      };
+    }
+    world.desertToolTier = world.desertToolTier ?? 1;
+    world.desertSmithedCount = world.desertSmithedCount ?? 0;
+    world.tentStorageLevel = world.tentStorageLevel ?? 0;
+    for (const db of world.desertBuildings) {
+      db.stoneCost = db.stoneCost ?? db.scrapCost ?? 6;
+      db.coalCost = db.coalCost ?? db.fuelCost ?? 2;
+      db.ironCost = db.ironCost ?? 0;
+      db.civValue = db.civValue ?? 9;
+    }
+  }
   if (world.desertPopulation === undefined) {
-    world.desertPopulation = world.desertBuildings
-      .filter((b) => b.built)
-      .reduce((sum, b) => sum + b.settlersAdded, 0);
+    world.desertPopulation = (world.desertTravelers ?? []).filter(
+      (t) => t.status === 'RESIDENT'
+    ).length;
   }
   if (!world.chargeStations) world.chargeStations = createChargeStations();
   if (!world.vehicles) world.vehicles = createVehicles();
@@ -2360,8 +2570,8 @@ export function ensureWorldDefaults(world: WorldState): WorldState {
   world.bunkerSupplies.filterMask = world.bunkerSupplies.filterMask ?? 0;
   world.distanceTraveled = world.distanceTraveled ?? 0;
 
-  // Migrate older 8000px saves smoothly to the expanded 14000px expedition map
-  if ((world.worldWidth ?? 8000) < WORLD_WIDTH) {
+  // Migrate older 8000px saves smoothly to the expanded 14000px expedition map (Ch.1 only)
+  if (world.chapter !== 2 && (world.worldWidth ?? 8000) < WORLD_WIDTH) {
     world.worldWidth = WORLD_WIDTH;
     const oldPlatforms = world.platforms.filter(
       (pl) => pl.id !== 'g7' && pl.id !== 'wall_r'

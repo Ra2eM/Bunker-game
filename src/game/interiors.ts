@@ -9,12 +9,18 @@ import {
   TownInteraction,
   WorldState,
 } from './types';
-import {getPowerBankMax, getSuitMaxCharge, GROUND_Y} from './world';
+import {
+  DESERT_TENT_X,
+  getPowerBankMax,
+  getSuitMaxCharge,
+  GROUND_Y,
+} from './world';
 
 const INTERIOR_FLOOR_Y = GROUND_Y;
 const BUNKER_HALL_WIDTH = 1440;
 const BUNKER_SUBROOM_WIDTH = 960;
 const SHOP_ROOM_WIDTH = 960;
+const TENT_ROOM_WIDTH = 560;
 
 export const ALL_STATION_OUTFITS: OutfitId[] = [
   'SCAVENGER_COAT',
@@ -222,7 +228,51 @@ export function enterShopScene(world: WorldState, shopId: ShopId) {
   sound.playPickup(false);
 }
 
+export function enterTentScene(world: WorldState, side?: 'LEFT' | 'RIGHT') {
+  const tentX = world.tentX ?? DESERT_TENT_X;
+  const entrySide =
+    side ?? (world.player.x + world.player.w / 2 < tentX ? 'LEFT' : 'RIGHT');
+  world.returnTownX = entrySide === 'LEFT' ? tentX - 66 : tentX + 46;
+  world.returnTownY = GROUND_Y - world.player.h;
+  world.scene = 'TENT_INTERIOR';
+  world.activeBunkerId = 'tent_camp';
+  world.activeShopId = null;
+  world.transitionTimer = 0.22;
+  world.interior = {
+    bunkerRoom: 'HALL',
+    playerX: entrySide === 'LEFT' ? 115 : TENT_ROOM_WIDTH - 145,
+    playerY: INTERIOR_FLOOR_Y - 42,
+    playerVx: 0,
+    playerVy: 0,
+    playerFacing: entrySide === 'LEFT' ? 1 : -1,
+    onGround: true,
+    animTime: 0,
+    keeperX: 300,
+    keeperDir: 1,
+    keeperPause: 1,
+    keeperSpeech: null,
+    keeperSpeechTimer: 0,
+  };
+  world.cameraX = 0;
+  world.cameraY = 0;
+  sound.playPickup(false);
+}
+
 export function exitInteriorScene(world: WorldState) {
+  if (world.scene === 'TENT_INTERIOR') {
+    const tentX = world.tentX ?? DESERT_TENT_X;
+    const goLeft = world.interior.playerX < TENT_ROOM_WIDTH / 2;
+    world.scene = 'TOWN';
+    world.activeShopId = null;
+    world.transitionTimer = 0.22;
+    world.player.x = goLeft ? tentX - 66 : tentX + 46;
+    world.player.y = GROUND_Y - world.player.h;
+    world.player.facing = goLeft ? -1 : 1;
+    world.player.vx = 0;
+    world.player.vy = 0;
+    sound.playPickup(false);
+    return;
+  }
   world.scene = 'TOWN';
   world.activeShopId = null;
   world.transitionTimer = 0.24;
@@ -248,6 +298,8 @@ export function stepInterior(
     onUseMedbay: () => void;
     onRechargeSuit: () => void;
     onSleepBunk: () => void;
+    onOpenTentStorage?: () => void;
+    onSleepTent?: () => void;
   }
 ) {
   const clampedDt = Math.min(dt, 0.04);
@@ -257,7 +309,9 @@ export function stepInterior(
   const room: BunkerRoomId = intr.bunkerRoom ?? 'HALL';
 
   const roomWidth =
-    world.scene === 'SHOP_INTERIOR'
+    world.scene === 'TENT_INTERIOR'
+      ? TENT_ROOM_WIDTH
+      : world.scene === 'SHOP_INTERIOR'
       ? SHOP_ROOM_WIDTH
       : room === 'HALL'
       ? BUNKER_HALL_WIDTH
@@ -324,7 +378,9 @@ export function stepInterior(
 
   const baseSpeed = Math.max(
     130,
-    235 + outfit.speedBonus + world.upgrades.bootsLevel * 12
+    235 +
+      (world.chapter === 2 ? 0 : outfit.speedBonus) +
+      world.upgrades.bootsLevel * 12
   );
   const speed = baseSpeed * speedMultiplier;
   if (dir !== 0) {
@@ -468,7 +524,21 @@ export function stepInterior(
   let interaction: TownInteraction | null = null;
   const px = intr.playerX;
 
-  if (world.scene === 'SHOP_INTERIOR' && world.activeShopId) {
+  if (world.scene === 'TENT_INTERIOR') {
+    if (px <= 105) {
+      interaction = {kind: 'EXIT_INTERIOR', label: 'Exit Left (West Desert)'};
+    } else if (px >= TENT_ROOM_WIDTH - 115) {
+      interaction = {kind: 'EXIT_INTERIOR', label: 'Exit Right (East Desert)'};
+    } else if (px >= 165 && px <= 275) {
+      interaction = {kind: 'TENT_STORAGE', label: 'Tent Storage & Upgrades'};
+    } else if (px >= 295 && px <= 405) {
+      const cd = Math.ceil(p.sleepCooldownTimer ?? 0);
+      interaction = {
+        kind: 'SLEEP_TENT',
+        label: cd > 0 ? `Sleep Mat (${cd}s)` : 'Sleep in Bedroll (Next Day)',
+      };
+    }
+  } else if (world.scene === 'SHOP_INTERIOR' && world.activeShopId) {
     if (px <= 145) {
       interaction = {kind: 'EXIT_INTERIOR', label: 'Exit to Street'};
     } else if (px >= 565) {
@@ -613,6 +683,12 @@ export function stepInterior(
       case 'SHOP_COUNTER':
         callbacks.onOpenShopCounter(interaction.shopId);
         return;
+      case 'TENT_STORAGE':
+        callbacks.onOpenTentStorage?.();
+        return;
+      case 'SLEEP_TENT':
+        callbacks.onSleepTent?.();
+        return;
     }
   }
 
@@ -635,9 +711,12 @@ export function renderInterior(
   const p = world.player;
   const outfit = OUTFITS[p.equippedOutfit];
   const isBunker = world.scene === 'BUNKER_INTERIOR';
+  const isTent = world.scene === 'TENT_INTERIOR';
   const room: BunkerRoomId = intr.bunkerRoom ?? 'HALL';
 
-  const roomWidth = !isBunker
+  const roomWidth = isTent
+    ? TENT_ROOM_WIDTH
+    : !isBunker
     ? SHOP_ROOM_WIDTH
     : room === 'HALL'
     ? BUNKER_HALL_WIDTH
@@ -645,22 +724,37 @@ export function renderInterior(
 
   const camX = viewW >= roomWidth ? -(viewW - roomWidth) / 2 : world.cameraX;
 
-  ctx.fillStyle = '#0B0D0F';
+  ctx.fillStyle = isTent ? '#1A130D' : '#0B0D0F';
   ctx.fillRect(0, 0, viewW, viewH);
 
   ctx.save();
   ctx.translate(-camX, 0);
 
-  if (isBunker) {
+  if (isTent) {
+    renderTentRoomScene(ctx, world, roomWidth, now);
+  } else if (isBunker) {
     renderBunkerRoomScene(ctx, world, room, roomWidth, now);
   } else {
     renderStockedShop(ctx, world, roomWidth, now);
   }
 
-  // Draw player wearing equipped outfit
-  ctx.save();
-  ctx.translate(intr.playerX + 13, intr.playerY + 21);
-  ctx.scale(intr.playerFacing, 1);
+  // Draw player: normal human in Chapter 2, radiation suit in Chapter 1
+  if (world.chapter === 2) {
+    drawHumanSprite(ctx, intr.playerX + 13, intr.playerY + 21, intr.playerFacing, {
+      vx: intr.playerVx,
+      onGround: intr.onGround,
+      animTime: intr.animTime,
+      shirtColor: '#D97706',
+      pantsColor: '#334155',
+      hairColor: '#3E2723',
+      toolTier: world.desertToolTier ?? 1,
+      swingTimer: p.attackTimer,
+      showTool: true,
+    });
+  } else {
+    ctx.save();
+    ctx.translate(intr.playerX + 13, intr.playerY + 21);
+    ctx.scale(intr.playerFacing, 1);
 
     // 1. Dual High-Pressure Oxygen Cylinders (Backpack)
     ctx.fillStyle = '#334155';
@@ -756,6 +850,7 @@ export function renderInterior(
     ctx.fillStyle = '#475569';
     ctx.fillRect(6 - legSwing, 21, 3, 2);
     ctx.restore();
+  }
 
   if (world.activeCharging && world.scene === 'BUNKER_INTERIOR') {
     const px = intr.playerX + 13;
@@ -1613,4 +1708,208 @@ function renderStockedShop(
   ctx.fillStyle = accent;
   ctx.font = '700 11px "Barlow Condensed", sans-serif';
   ctx.fillText('TRADE COUNTER', 720, INTERIOR_FLOOR_Y - 16);
+}
+
+export function drawHumanSprite(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  centerY: number,
+  facing: 1 | -1,
+  opts: {
+    vx: number;
+    onGround: boolean;
+    animTime: number;
+    shirtColor: string;
+    pantsColor?: string;
+    hairColor?: string;
+    toolTier?: number;
+    swingTimer?: number;
+    showTool?: boolean;
+  }
+) {
+  ctx.save();
+  ctx.translate(centerX, centerY);
+  ctx.scale(facing, 1);
+
+  const legSwing =
+    Math.abs(opts.vx) > 20 && opts.onGround
+      ? Math.sin(opts.animTime * 6) * 5.5
+      : 0;
+
+  // Casual Legs & Boots
+  ctx.fillStyle = opts.pantsColor ?? '#334155';
+  ctx.fillRect(-6 + legSwing, 9, 5, 9);
+  ctx.fillRect(1 - legSwing, 9, 5, 9);
+  ctx.fillStyle = '#451A03';
+  ctx.fillRect(-7 + legSwing, 17, 7, 4);
+  ctx.fillRect(0 - legSwing, 17, 7, 4);
+
+  // Casual Shirt / Tunic (NO armor, NO tanks, NO battery bar!)
+  ctx.fillStyle = opts.shirtColor;
+  ctx.fillRect(-7, -8, 14, 18);
+  ctx.fillStyle = '#78350F';
+  ctx.fillRect(-7, 6, 14, 3);
+  // Scarf / collar accent
+  ctx.fillStyle = '#FEF3C7';
+  ctx.fillRect(-5, -9, 10, 3);
+
+  // Human Head, Hair & Face
+  ctx.fillStyle = '#F3D2B3';
+  ctx.fillRect(-5.5, -20, 11, 11);
+  // Hair cap
+  ctx.fillStyle = opts.hairColor ?? '#3E2723';
+  ctx.fillRect(-6, -22, 12, 4.5);
+  ctx.fillRect(-6, -19, 3, 5);
+  // Eye
+  ctx.fillStyle = '#1E293B';
+  ctx.fillRect(2, -16.5, 2, 2.5);
+
+  // Forearm & Hand
+  ctx.fillStyle = opts.shirtColor;
+  ctx.fillRect(2, -5, 5, 7);
+  ctx.fillStyle = '#F3D2B3';
+  ctx.fillRect(4, 1, 3.5, 3.5);
+
+  // Shovel / Digging Tool held in hand
+  if (opts.showTool) {
+    const tier = opts.toolTier ?? 1;
+    const headCol =
+      tier >= 4
+        ? '#38BDF8'
+        : tier === 3
+        ? '#E2E8F0'
+        : tier === 2
+        ? '#A8A29E'
+        : '#94A3B8';
+    const swingAngle =
+      (opts.swingTimer ?? 0) > 0
+        ? Math.sin((opts.swingTimer ?? 0) * 18) * 0.95
+        : -0.35;
+    ctx.save();
+    ctx.translate(6, 1);
+    ctx.rotate(swingAngle);
+    // Wooden handle
+    ctx.fillStyle = '#92400E';
+    ctx.fillRect(-1, -14, 2.5, 26);
+    // Shovel blade (or pick head for tier >= 2)
+    ctx.fillStyle = headCol;
+    ctx.fillRect(-3.5, 11, 7.5, 7);
+    if (tier >= 2) {
+      ctx.fillRect(-6, -13, 12, 3);
+    }
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function renderTentRoomScene(
+  ctx: CanvasRenderingContext2D,
+  _world: WorldState,
+  roomWidth: number,
+  now: number
+) {
+  // Warm desert floor & woven rug
+  ctx.fillStyle = '#452714';
+  ctx.fillRect(0, INTERIOR_FLOOR_Y, roomWidth, 120);
+  ctx.fillStyle = '#D97706';
+  ctx.fillRect(0, INTERIOR_FLOOR_Y, roomWidth, 4);
+
+  // Sloped A-Frame Canvas Tent Walls
+  ctx.fillStyle = '#3B2818';
+  ctx.beginPath();
+  ctx.moveTo(20, INTERIOR_FLOOR_Y);
+  ctx.lineTo(65, 130);
+  ctx.lineTo(roomWidth / 2, 75);
+  ctx.lineTo(roomWidth - 65, 130);
+  ctx.lineTo(roomWidth - 20, INTERIOR_FLOOR_Y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#92400E';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Inner fabric stripes
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.08)';
+  ctx.lineWidth = 2;
+  for (let x = 90; x < roomWidth - 80; x += 65) {
+    ctx.beginPath();
+    ctx.moveTo(x, 120);
+    ctx.lineTo(x, INTERIOR_FLOOR_Y);
+    ctx.stroke();
+  }
+
+  // Center timber tent pole & warm lantern glow
+  ctx.fillStyle = '#78350F';
+  ctx.fillRect(roomWidth / 2 - 5, 75, 10, INTERIOR_FLOOR_Y - 75);
+  const lanternPulse = 0.85 + 0.15 * Math.sin(now * 5);
+  const glow = ctx.createRadialGradient(
+    roomWidth / 2,
+    155,
+    8,
+    roomWidth / 2,
+    240,
+    240
+  );
+  glow.addColorStop(0, `rgba(251, 191, 36, ${0.32 * lanternPulse})`);
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(30, 80, roomWidth - 60, INTERIOR_FLOOR_Y - 80);
+  ctx.fillStyle = '#FBBF24';
+  ctx.fillRect(roomWidth / 2 - 7, 146, 14, 18);
+
+  // Woven Desert Rug in center
+  ctx.fillStyle = '#9A3412';
+  ctx.fillRect(160, INTERIOR_FLOOR_Y - 4, 240, 4);
+  ctx.fillStyle = '#F59E0B';
+  ctx.fillRect(175, INTERIOR_FLOOR_Y - 4, 210, 2);
+
+  // Left & Right Open Canvas Tent Flaps (go left or right out of tent!)
+  ctx.fillStyle = '#1E140B';
+  ctx.fillRect(46, INTERIOR_FLOOR_Y - 104, 52, 104);
+  ctx.strokeStyle = '#F59E0B';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(46, INTERIOR_FLOOR_Y - 104, 52, 104);
+  ctx.fillStyle = '#FDE68A';
+  ctx.font = '700 9px "Barlow Condensed", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('← EXIT WEST', 72, INTERIOR_FLOOR_Y - 112);
+
+  ctx.fillStyle = '#1E140B';
+  ctx.fillRect(roomWidth - 98, INTERIOR_FLOOR_Y - 104, 52, 104);
+  ctx.strokeStyle = '#F59E0B';
+  ctx.strokeRect(roomWidth - 98, INTERIOR_FLOOR_Y - 104, 52, 104);
+  ctx.fillStyle = '#FDE68A';
+  ctx.fillText('EXIT EAST →', roomWidth - 72, INTERIOR_FLOOR_Y - 112);
+
+  // Storage Chest + Camp Upgrade Ledger (Left-Center)
+  ctx.fillStyle = '#78350F';
+  ctx.fillRect(178, INTERIOR_FLOOR_Y - 42, 68, 42);
+  ctx.fillStyle = '#D97706';
+  ctx.fillRect(176, INTERIOR_FLOOR_Y - 46, 72, 8);
+  ctx.fillStyle = '#FDE68A';
+  ctx.fillRect(208, INTERIOR_FLOOR_Y - 34, 8, 10);
+  ctx.fillStyle = '#FEF3C7';
+  ctx.font = '700 10px "Barlow Condensed", sans-serif';
+  ctx.fillText('STORAGE & UPGRADES', 212, INTERIOR_FLOOR_Y - 56);
+
+  // Cozy Woven Bedroll & Pillow (Right-Center)
+  ctx.fillStyle = '#0F766E';
+  ctx.fillRect(310, INTERIOR_FLOOR_Y - 16, 92, 16);
+  ctx.fillStyle = '#5EEAD4';
+  ctx.fillRect(314, INTERIOR_FLOOR_Y - 20, 68, 8);
+  ctx.fillStyle = '#F8FAFC';
+  ctx.fillRect(380, INTERIOR_FLOOR_Y - 22, 18, 8);
+  ctx.fillStyle = '#A7F3D0';
+  ctx.fillText('SLEEP MAT', 356, INTERIOR_FLOOR_Y - 32);
+
+  // Plaque
+  ctx.fillStyle = '#111315';
+  ctx.fillRect(roomWidth / 2 - 110, 108, 220, 22);
+  ctx.strokeStyle = '#F59E0B';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(roomWidth / 2 - 110, 108, 220, 22);
+  ctx.fillStyle = '#FDE68A';
+  ctx.font = '700 11px "Barlow Condensed", sans-serif';
+  ctx.fillText('TRAVELER TENT · CAMP HOME', roomWidth / 2, 123);
 }

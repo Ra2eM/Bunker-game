@@ -1,7 +1,9 @@
 import {
   ALL_STATION_OUTFITS,
+  drawHumanSprite,
   enterBunkerScene,
   enterShopScene,
+  enterTentScene,
   getBunkerRoomTitle,
   renderInterior,
   stepInterior,
@@ -11,6 +13,7 @@ import {sound} from './sound';
 import {
   ActiveChargingState,
   BunkerCrisis,
+  DigSite,
   Hazard,
   HudSnapshot,
   InputState,
@@ -19,19 +22,29 @@ import {
   SupplyKind,
   Survivor,
   TownInteraction,
+  Upgrades,
   WorldState,
 } from './types';
 import {
   addSupply,
+  createDesertTravelerCandidate,
+  createDigSites,
   createHazards,
   createSupplyNodes,
+  DESERT_DAY_DURATION,
+  DESERT_TENT_X,
+  emptyDesertResources,
   getBackpackCap,
+  getDesertCivilizationScore,
+  getDesertToolName,
+  getDesertTravelerSpawnChance,
   getDistrictName,
   getMaxEscort,
   getPowerBankMax,
   getSuitMaxCharge,
   GROUND_Y,
   SUBWAY_PORTALS,
+  sumDesertResources,
   sumSupplies,
   TUNNEL_FLOOR_Y,
 } from './world';
@@ -42,6 +55,36 @@ const GRAVITY = 1480;
 const MAX_FALL = 700;
 const BASE_SPEED = 240;
 const BASE_JUMP = 595;
+
+export function getDesertSatchelCap(upgrades: Upgrades): number {
+  return 24 + upgrades.packLevel * 10;
+}
+
+export function getDesertPhaseInfo(world: WorldState): {
+  progress: number;
+  isNight: boolean;
+  dayPhaseLabel: string;
+  nightFactor: number;
+} {
+  const dur = Math.max(1, world.dayDuration || DESERT_DAY_DURATION);
+  const progress = 1 - Math.max(0, Math.min(1, world.dayTimeLeft / dur));
+  const isNight = progress >= 0.78;
+  const dayPhaseLabel =
+    progress < 0.16
+      ? 'Dawn'
+      : progress < 0.62
+      ? 'Daylight'
+      : progress < 0.78
+      ? 'Sunset'
+      : 'Night';
+  const nightFactor =
+    progress < 0.62
+      ? 0
+      : progress < 0.86
+      ? (progress - 0.62) / 0.24
+      : 1;
+  return {progress, isNight, dayPhaseLabel, nightFactor};
+}
 
 function aabb(
   ax: number,
@@ -457,6 +500,28 @@ export function updatePlayerStamina(
 
 export function useFieldMed(world: WorldState): boolean {
   const p = world.player;
+  if (world.chapter === 2) {
+    const res = world.desertResources ?? emptyDesertResources();
+    world.desertResources = res;
+    if (p.hunger < 75 && res.food > 0) {
+      res.food -= 1;
+      p.hunger = Math.min(100, p.hunger + 38);
+      p.hp = Math.min(p.maxHp, p.hp + 15);
+      sound.playPickup(false);
+      addFloatingText(world, p.x + p.w / 2, p.y - 10, '+38 Food · +15 HP', '#E59838');
+      return true;
+    }
+    if ((p.hp < p.maxHp || p.stamina < 80) && res.water > 0) {
+      res.water -= 1;
+      p.hp = Math.min(p.maxHp, p.hp + 18);
+      p.stamina = Math.min(100, p.stamina + 35);
+      sound.playPickup(false);
+      addFloatingText(world, p.x + p.w / 2, p.y - 10, '+18 HP · +35 Stam', '#38BDF8');
+      return true;
+    }
+    setToast(world, 'No Food or Water in satchel—check your Tent Chest!', 2.4);
+    return false;
+  }
   if (p.radiation >= 25 && world.backpack.radAway > 0) {
     world.backpack.radAway -= 1;
     p.radiation = Math.max(0, p.radiation - 45);
@@ -498,6 +563,104 @@ export function useFieldMed(world: WorldState): boolean {
   return false;
 }
 
+export function performDigAction(world: WorldState, site: DigSite): boolean {
+  const p = world.player;
+  const tier = world.desertToolTier ?? 1;
+  if (tier < site.minToolTier) {
+    setToast(
+      world,
+      `Need ${getDesertToolName(site.minToolTier)} (forge at Camp Anvil) to dig ${site.name}!`,
+      3.4
+    );
+    return false;
+  }
+  if (site.chargesLeft <= 0) {
+    setToast(
+      world,
+      `${site.name} is dug dry for today. Sleep in your Tent bedroll to reset dig sites!`,
+      3.0
+    );
+    return false;
+  }
+
+  const satchel = world.desertResources ?? emptyDesertResources();
+  world.desertResources = satchel;
+  const cap = getDesertSatchelCap(world.upgrades);
+  if (sumDesertResources(satchel) >= cap) {
+    setToast(
+      world,
+      `Satchel full (${sumDesertResources(satchel)}/${cap})! Store materials inside your Tent Chest.`,
+      3.0
+    );
+    return false;
+  }
+
+  const stepGain = 0.38 + tier * 0.14 + (world.upgrades.crowbarLevel ?? 0) * 0.08;
+  site.digProgress += stepGain;
+  const particleColor =
+    site.kind === 'COAL_SEAM'
+      ? '#334155'
+      : site.kind === 'IRON_DEPOSIT' || site.kind === 'DEEP_VEIN'
+      ? '#FB923C'
+      : '#D97706';
+  spawnParticles(world, site.x, GROUND_Y - 12, 7, particleColor, 95, 280);
+
+  if (site.digProgress < 1) {
+    const pct = Math.round(site.digProgress * 100);
+    addFloatingText(world, site.x, GROUND_Y - 38, `Digging ${pct}%`, '#FDE68A');
+    return true;
+  }
+
+  site.digProgress = 0;
+  site.chargesLeft -= 1;
+  site.depth = Math.min(site.maxDepth, site.depth + 1);
+
+  const depthBonus = site.depth >= 2 ? 1 : 0;
+  const tierBonus = tier >= 4 ? 1 : 0;
+  const parts: string[] = [];
+
+  if (site.kind === 'STONE_QUARRY') {
+    const st = 2 + depthBonus + tierBonus;
+    satchel.stone += st;
+    parts.push(`+${st} Stone`);
+    if (site.depth >= 2 || Math.random() < 0.35) {
+      satchel.coal += 1;
+      parts.push('+1 Coal');
+    }
+  } else if (site.kind === 'COAL_SEAM') {
+    const co = 2 + depthBonus + tierBonus;
+    satchel.coal += co;
+    parts.push(`+${co} Coal`);
+    if (Math.random() < 0.65) {
+      satchel.stone += 1;
+      parts.push('+1 Stone');
+    }
+  } else if (site.kind === 'IRON_DEPOSIT') {
+    const ir = 2 + depthBonus + tierBonus;
+    satchel.iron += ir;
+    satchel.stone += 1;
+    parts.push(`+${ir} Iron`, '+1 Stone');
+  } else {
+    // DEEP_VEIN
+    const ir = 2 + depthBonus + tierBonus;
+    const co = 1 + tierBonus;
+    satchel.iron += ir;
+    satchel.coal += co;
+    satchel.stone += 1;
+    parts.push(`+${ir} Iron`, `+${co} Coal`, '+1 Stone');
+  }
+
+  sound.playPickup(site.kind === 'IRON_DEPOSIT' || site.kind === 'DEEP_VEIN');
+  spawnParticles(world, site.x, GROUND_Y - 18, 12, particleColor, 130, 260);
+  addFloatingText(world, site.x, GROUND_Y - 46, parts.join(' '), '#FDE68A');
+  setToast(
+    world,
+    `Dug ${site.name} (Depth ${site.depth}/${site.maxDepth}): ${parts.join(', ')}`,
+    3.2
+  );
+  return true;
+}
+
 function maybeCreateCrisis(day: number): BunkerCrisis | null {
   if (day < 10 || day % 10 !== 0) return null;
 
@@ -530,6 +693,122 @@ function maybeCreateCrisis(day: number): BunkerCrisis | null {
 export function startNextDay(world: WorldState): {
   lostSurvivors: string[];
 } {
+  if (world.chapter === 2) {
+    world.day += 1;
+    world.dayDuration = DESERT_DAY_DURATION;
+    world.dayTimeLeft = DESERT_DAY_DURATION;
+    world.stormActive = false;
+    world.hazards = [];
+    world.crisis = null;
+    world.activeCharging = null;
+    world.transitionTimer = 0.28;
+
+    const p = world.player;
+    p.sleepCooldownTimer = 18;
+    p.maxHp = 100 + (world.tentStorageLevel ?? 0) * 10;
+    p.hp = p.maxHp;
+    p.stamina = 100;
+    p.exhausted = false;
+    p.hunger = Math.min(100, p.hunger + 32);
+    p.radiation = 0;
+
+    if (!world.digSites || world.digSites.length === 0) {
+      world.digSites = createDigSites();
+    }
+    for (const ds of world.digSites) {
+      ds.chargesLeft = ds.maxCharges;
+      ds.digProgress = 0;
+      if (ds.depth >= ds.maxDepth) {
+        ds.depth = Math.max(0, ds.depth - 1);
+      }
+    }
+
+    const storage = world.tentStorage ?? emptyDesertResources();
+    world.tentStorage = storage;
+
+    // Advance active construction overnight (+45s build work) and harvest daily yields
+    let finishedCount = 0;
+    let yieldStone = 0;
+    let yieldCoal = 0;
+    let yieldIron = 0;
+    let yieldFood = 0;
+    let yieldWater = 0;
+
+    for (const db of world.desertBuildings ?? []) {
+      if (db.constructing) {
+        db.buildTimeRemaining = Math.max(0, (db.buildTimeRemaining ?? 0) - 45);
+        if (db.buildTimeRemaining <= 0) {
+          db.constructing = false;
+          db.buildTimeRemaining = 0;
+          db.built = true;
+          db.level = db.buildTargetLevel ?? Math.max(1, db.level + 1);
+          finishedCount += 1;
+        }
+      }
+      if (db.built) {
+        const mult = Math.max(1, db.level);
+        yieldStone += (db.dailyStone ?? 0) * mult;
+        yieldCoal += (db.dailyCoal ?? 0) * mult;
+        yieldIron += (db.dailyIron ?? 0) * mult;
+        yieldFood += (db.dailyFood ?? 0) * mult;
+        yieldWater += (db.dailyWater ?? 0) * mult;
+      }
+    }
+
+    if (!world.desertTravelers) world.desertTravelers = [];
+    world.desertTravelers = world.desertTravelers.filter((t) => t.status !== 'LEAVING');
+    let residentCount = 0;
+    let visitingCount = 0;
+    for (const t of world.desertTravelers) {
+      if (t.status === 'RESIDENT') {
+        residentCount += 1;
+      } else if (t.status === 'VISITING') {
+        t.talkedToday = false;
+        visitingCount += 1;
+      }
+    }
+
+    // Settled town residents help forage food & quarry stone daily
+    if (residentCount > 0) {
+      yieldStone += residentCount;
+      yieldFood += Math.ceil(residentCount / 2);
+    }
+
+    storage.stone += yieldStone;
+    storage.coal += yieldCoal;
+    storage.iron += yieldIron;
+    storage.food += yieldFood;
+    storage.water += yieldWater;
+    world.desertPopulation = residentCount;
+
+    // Chance for a new desert traveler to visit based on how civilized the desert is!
+    const spawnChance = getDesertTravelerSpawnChance(world);
+    let newVisitorMsg = '';
+    if (visitingCount < 2 && (world.day === 2 || Math.random() < spawnChance)) {
+      const visitor = createDesertTravelerCandidate(
+        world.day * 7 + world.desertTravelers.length,
+        false
+      );
+      world.desertTravelers.push(visitor);
+      newVisitorMsg = ` · ${visitor.name} (${visitor.role}) arrived near camp!`;
+    }
+
+    const yieldParts: string[] = [];
+    if (yieldStone > 0) yieldParts.push(`+${yieldStone} Stone`);
+    if (yieldCoal > 0) yieldParts.push(`+${yieldCoal} Coal`);
+    if (yieldIron > 0) yieldParts.push(`+${yieldIron} Iron`);
+    if (yieldFood > 0) yieldParts.push(`+${yieldFood} Food`);
+    if (yieldWater > 0) yieldParts.push(`+${yieldWater} Water`);
+
+    const civScore = getDesertCivilizationScore(world);
+    setToast(
+      world,
+      `Desert Day ${world.day} · Civ ${civScore}%${finishedCount > 0 ? ` · ${finishedCount} build finished!` : ''}${yieldParts.length > 0 ? ` · Stored ${yieldParts.join(', ')}` : ''}${newVisitorMsg}`,
+      6.0
+    );
+    return {lostSurvivors: []};
+  }
+
   world.day += 1;
   world.dayTimeLeft = world.dayDuration;
   world.stormActive = false;
@@ -927,6 +1206,10 @@ export function stepWorld(
     onSleepBunk: () => void;
     onOpenStoryLog: (storyId?: string) => void;
     onOpenDesertCiv?: (buildingId?: string) => void;
+    onOpenTentStorage?: () => void;
+    onSleepTent?: () => void;
+    onOpenSmithing?: () => void;
+    onOpenTraveler?: (travelerId: string) => void;
     onGameOver: (reason: string) => void;
     onVictory: () => void;
   }
@@ -953,18 +1236,22 @@ export function stepWorld(
       onUseMedbay: callbacks.onUseMedbay,
       onRechargeSuit: callbacks.onRechargeSuit,
       onSleepBunk: callbacks.onSleepBunk,
+      onOpenTentStorage: callbacks.onOpenTentStorage,
+      onSleepTent: callbacks.onSleepTent,
     });
     return;
   }
 
   const p = world.player;
   const nowMs = performance.now();
+  const isCh2 = world.chapter === 2;
   const outfit = OUTFITS[p.equippedOutfit];
-  p.maxHp = 100 + outfit.maxHpBonus;
+  p.maxHp = isCh2
+    ? 100 + (world.tentStorageLevel ?? 0) * 10
+    : 100 + outfit.maxHpBonus;
   p.suitMaxCharge = getSuitMaxCharge(world.upgrades);
   p.powerBankMax = getPowerBankMax(world.upgrades);
 
-  const isCh2 = world.chapter === 2;
   const isCleanCity = !isCh2 && world.day >= 49;
 
   if (isCleanCity || isCh2) {
@@ -973,8 +1260,24 @@ export function stepWorld(
     if (world.crisis) world.crisis = null;
   }
 
+  if ((p.sleepCooldownTimer ?? 0) > 0) {
+    p.sleepCooldownTimer = Math.max(0, (p.sleepCooldownTimer ?? 0) - clampedDt);
+  }
+
   // Ambient particles (clean breeze / golden dust in Ch2, ash in Ch1 < 49)
-  if (Math.random() < (isCleanCity ? 0.08 : isCh2 ? 0.16 : world.stormActive ? 0.65 : 0.28)) {
+  const phaseInfo = isCh2 ? getDesertPhaseInfo(world) : null;
+  if (
+    Math.random() <
+    (isCleanCity
+      ? 0.08
+      : isCh2
+      ? phaseInfo?.isNight
+        ? 0.05
+        : 0.14
+      : world.stormActive
+      ? 0.65
+      : 0.28)
+  ) {
     world.particles.push({
       x: world.cameraX + Math.random() * (viewportWidth + 160),
       y: world.cameraY - 10,
@@ -984,7 +1287,9 @@ export function stepWorld(
       life: 6,
       maxLife: 6,
       color: isCh2
-        ? 'rgba(251, 191, 36, 0.3)'
+        ? phaseInfo?.isNight
+          ? 'rgba(148, 163, 184, 0.2)'
+          : 'rgba(251, 191, 36, 0.28)'
         : isCleanCity
         ? 'rgba(167, 243, 208, 0.35)'
         : world.stormActive
@@ -998,10 +1303,29 @@ export function stepWorld(
     world.shakeTimer = Math.max(0, world.shakeTimer - clampedDt);
   }
 
-  // Day timer & fallout storm (only in Ch.1 before Day 49!)
+  // Day timer: Chapter 2 Day/Night cycle OR Chapter 1 fallout storm
   if (world.dayTimeLeft > 0) {
+    const prevLeft = world.dayTimeLeft;
     world.dayTimeLeft = Math.max(0, world.dayTimeLeft - clampedDt);
-    if (world.dayTimeLeft === 0 && !world.stormActive && !isCleanCity && !isCh2) {
+    if (isCh2) {
+      const sunsetMark = world.dayDuration * 0.38;
+      const nightMark = world.dayDuration * 0.22;
+      if (prevLeft > sunsetMark && world.dayTimeLeft <= sunsetMark) {
+        setToast(world, 'Sunset across the dunes — evening is settling in.', 3.4);
+      } else if (prevLeft > nightMark && world.dayTimeLeft <= nightMark) {
+        setToast(
+          world,
+          'Nightfall! Head back to your Tent before exhaustion sets in.',
+          4.2
+        );
+      } else if (prevLeft > 0 && world.dayTimeLeft === 0) {
+        setToast(
+          world,
+          'Deep Night & Chill! Enter your Tent and sleep on your bedroll for morning.',
+          5.0
+        );
+      }
+    } else if (world.dayTimeLeft === 0 && !world.stormActive && !isCleanCity) {
       world.stormActive = true;
       if (!world.crisis && Math.random() < 0.7) {
         world.crisis = {
@@ -1017,6 +1341,13 @@ export function stepWorld(
         'Fallout storm rolling in! Suit charge drains faster—reach any Bunker!',
         5.5
       );
+    }
+  } else if (isCh2) {
+    // Late-night exhaustion & desert night chill pushes player to sleep in Tent
+    p.stamina = Math.min(p.stamina, 24);
+    p.hunger = Math.max(0, p.hunger - 0.5 * clampedDt);
+    if (p.hp > 14) {
+      p.hp = Math.max(14, p.hp - 1.1 * clampedDt);
     }
   }
 
@@ -1134,7 +1465,7 @@ export function stepWorld(
 
     const baseMoveSpeed = Math.max(
       130,
-      BASE_SPEED + outfit.speedBonus + world.upgrades.bootsLevel * 14
+      BASE_SPEED + (isCh2 ? 10 : outfit.speedBonus) + world.upgrades.bootsLevel * 14
     );
     const maxSpeed = baseMoveSpeed * stamRes.speedMultiplier;
 
@@ -1298,10 +1629,34 @@ export function stepWorld(
     }
   }
 
-  // --- Weapon Attack (Melee or Ranged Gun) ---
+  // --- Weapon Attack (Ch.1) OR Shovel Digging (Ch.2) ---
   const weapon = WEAPONS[p.equippedWeapon];
   let meleeActive = false;
-  if (input.attackJustPressed && p.attackCooldown <= 0) {
+  if (isCh2) {
+    if (input.attackJustPressed && p.attackCooldown <= 0) {
+      p.attackTimer = 0.24;
+      p.attackCooldown = 0.32;
+      sound.playAttack();
+      const pCenterDig = p.x + p.w / 2;
+      const nearSite = (world.digSites ?? []).find(
+        (ds) =>
+          Math.abs(pCenterDig - ds.x) < 62 && Math.abs(p.y + p.h - ds.y) < 42
+      );
+      if (nearSite) {
+        performDigAction(world, nearSite);
+      } else {
+        spawnParticles(
+          world,
+          p.x + (p.facing === 1 ? p.w + 8 : -8),
+          GROUND_Y - 4,
+          4,
+          '#D97706',
+          50,
+          190
+        );
+      }
+    }
+  } else if (input.attackJustPressed && p.attackCooldown <= 0) {
     if (weapon.kind === 'RANGED' && p.ammo >= weapon.ammoCost) {
       p.ammo -= weapon.ammoCost;
       p.attackTimer = 0.16;
@@ -1641,7 +1996,11 @@ export function stepWorld(
 
   if (p.hp <= 0) {
     callbacks.onGameOver(
-      !suitProtecting
+      isCh2
+        ? p.hunger <= 0
+          ? 'Collapsed from hunger in the Sunstone Desert.'
+          : 'Succumbed to exhaustion in the desert night.'
+        : !suitProtecting
         ? 'Succumbed to lethal outside radiation without a charged Radiation Suit.'
         : p.hunger <= 0
         ? 'Collapsed from starvation in the ruined town.'
@@ -1855,34 +2214,192 @@ export function stepWorld(
     }
   }
 
-  // Interactive detections in Town: Vehicle, Charge Station, Built Bunker, Subway Portal, Containers, Structures, Build Site, Shop!
+  // Chapter 2: Timed Building Construction & Traveling Settlers AI
+  if (isCh2) {
+    for (const db of world.desertBuildings ?? []) {
+      if (!db.constructing) continue;
+      db.buildTimeRemaining = Math.max(0, (db.buildTimeRemaining ?? 0) - clampedDt);
+      if (Math.random() < 0.28 && Math.abs(db.x - p.x) < viewportWidth) {
+        spawnParticles(
+          world,
+          db.x + (Math.random() - 0.5) * 64,
+          GROUND_Y - 28,
+          1,
+          '#FBBF24',
+          65,
+          150
+        );
+      }
+      if (db.buildTimeRemaining <= 0) {
+        db.constructing = false;
+        db.buildTimeRemaining = 0;
+        db.built = true;
+        db.level = db.buildTargetLevel ?? Math.max(1, db.level + 1);
+        sound.playBunkerDoor();
+        spawnParticles(world, db.x, GROUND_Y - 50, 16, '#34D399', 135, 180);
+        addFloatingText(world, db.x, GROUND_Y - 82, `${db.name} Built!`, '#34D399');
+        setToast(
+          world,
+          `${db.name} finished! Town Civilization: ${getDesertCivilizationScore(world)}%`,
+          4.2
+        );
+      }
+    }
+
+    if (!world.desertTravelers) world.desertTravelers = [];
+    const tentX = world.tentX ?? DESERT_TENT_X;
+    let residentCount = 0;
+    let visitingCount = 0;
+
+    for (let i = world.desertTravelers.length - 1; i >= 0; i--) {
+      const tr = world.desertTravelers[i];
+      if (tr.status === 'RESIDENT') residentCount += 1;
+      else if (tr.status === 'VISITING') visitingCount += 1;
+
+      if ((tr.pauseTimer ?? 0) > 0) {
+        tr.pauseTimer = Math.max(0, (tr.pauseTimer ?? 0) - clampedDt);
+        tr.vx = 0;
+      } else {
+        const dest =
+          tr.targetX ??
+          (tr.status === 'LEAVING'
+            ? tr.x < tentX
+              ? 80
+              : world.worldWidth - 80
+            : tentX + (Math.random() - 0.5) * 440);
+        const dx = dest - tr.x;
+        if (Math.abs(dx) < 12) {
+          if (tr.status === 'LEAVING') {
+            world.desertTravelers.splice(i, 1);
+            continue;
+          }
+          tr.vx = 0;
+          tr.pauseTimer = 1.6 + Math.random() * 2.4;
+          const builtSites = (world.desertBuildings ?? []).filter((b) => b.built);
+          if (tr.status === 'RESIDENT' && builtSites.length > 0 && Math.random() < 0.65) {
+            const pick = builtSites[Math.floor(Math.random() * builtSites.length)];
+            tr.targetX = pick.x + (Math.random() - 0.5) * 140;
+          } else {
+            tr.targetX = tentX + (Math.random() - 0.5) * 520;
+          }
+        } else {
+          const spd = tr.status === 'LEAVING' ? 115 : 68;
+          tr.vx = Math.sign(dx) * spd;
+          tr.facing = tr.vx >= 0 ? 1 : -1;
+          tr.x = Math.max(60, Math.min(world.worldWidth - 60, tr.x + tr.vx * clampedDt));
+        }
+      }
+    }
+    world.desertPopulation = residentCount;
+
+    if (
+      !phaseInfo?.isNight &&
+      visitingCount < 2 &&
+      Math.random() < getDesertTravelerSpawnChance(world) * 0.032 * clampedDt
+    ) {
+      const candidate = createDesertTravelerCandidate(
+        Math.floor(nowMs / 1000) + world.desertTravelers.length,
+        true
+      );
+      world.desertTravelers.push(candidate);
+      setToast(
+        world,
+        `${candidate.name} (${candidate.role}) wandered near camp! Talk to them [E].`,
+        4.2
+      );
+    }
+  }
+
+  // Interactive detections in Town!
   const pCenter = p.x + p.w / 2;
   const isUnderground = p.y + p.h > GROUND_Y + 45;
-  const nearSubwayPortal = !activeVehicle
-    ? SUBWAY_PORTALS.find(
-        (sp) =>
-          Math.abs(pCenter - sp.x) < 52 &&
-          (isUnderground
-            ? Math.abs(p.y + p.h - TUNNEL_FLOOR_Y) < 75
-            : Math.abs(p.y + p.h - GROUND_Y) < 42)
-      ) ?? null
-    : null;
-  const nearStation = (world.chargeStations ?? []).find(
-    (st) => Math.abs(pCenter - st.x) < 76 && Math.abs(p.y + p.h - st.y) < 55
-  );
-  const nearVehicle = !activeVehicle
-    ? (world.vehicles ?? []).find(
-        (v) =>
-          Math.abs(pCenter - (v.x + v.w / 2)) < 64 &&
-          Math.abs(p.y + p.h - (v.y + v.h)) < 50
+  const nearSubwayPortal =
+    !isCh2 && !activeVehicle
+      ? SUBWAY_PORTALS.find(
+          (sp) =>
+            Math.abs(pCenter - sp.x) < 52 &&
+            (isUnderground
+              ? Math.abs(p.y + p.h - TUNNEL_FLOOR_Y) < 75
+              : Math.abs(p.y + p.h - GROUND_Y) < 42)
+        ) ?? null
+      : null;
+  const nearStation = !isCh2
+    ? (world.chargeStations ?? []).find(
+        (st) => Math.abs(pCenter - st.x) < 76 && Math.abs(p.y + p.h - st.y) < 55
       )
     : null;
-  const nearStructure = (world.structures ?? []).find(
-    (st) => Math.abs(pCenter - st.x) < 62 && Math.abs(p.y + p.h - st.y) < 55
-  );
+  const nearVehicle =
+    !isCh2 && !activeVehicle
+      ? (world.vehicles ?? []).find(
+          (v) =>
+            Math.abs(pCenter - (v.x + v.w / 2)) < 64 &&
+            Math.abs(p.y + p.h - (v.y + v.h)) < 50
+        )
+      : null;
+  const nearStructure = !isCh2
+    ? (world.structures ?? []).find(
+        (st) => Math.abs(pCenter - st.x) < 62 && Math.abs(p.y + p.h - st.y) < 55
+      )
+    : null;
 
   let interaction: TownInteraction | null = null;
-  if (activeVehicle) {
+  if (isCh2) {
+    const tentX = world.tentX ?? DESERT_TENT_X;
+    const nearTent =
+      Math.abs(pCenter - tentX) < 62 && Math.abs(p.y + p.h - GROUND_Y) < 48;
+    const nearAnvil =
+      Math.abs(pCenter - (tentX + 118)) < 46 && Math.abs(p.y + p.h - GROUND_Y) < 45;
+    const nearVisitor = (world.desertTravelers ?? []).find(
+      (tr) =>
+        tr.status === 'VISITING' &&
+        Math.abs(pCenter - tr.x) < 48 &&
+        Math.abs(p.y + p.h - GROUND_Y) < 48
+    );
+    const nearDigSite = (world.digSites ?? []).find(
+      (ds) =>
+        Math.abs(pCenter - ds.x) < 58 && Math.abs(p.y + p.h - ds.y) < 46
+    );
+    const nearDesertPlot = (world.desertBuildings ?? []).find(
+      (db) =>
+        Math.abs(pCenter - db.x) < 76 &&
+        p.y <= GROUND_Y + 20 &&
+        p.y >= GROUND_Y - 110
+    );
+
+    if (nearTent) {
+      interaction = {
+        kind: 'ENTER_TENT',
+        label: 'Enter Tent',
+      };
+    } else if (nearAnvil) {
+      interaction = {
+        kind: 'OPEN_SMITHING',
+        label: 'Forge & Anvil',
+      };
+    } else if (nearVisitor) {
+      interaction = {
+        kind: 'TALK_TRAVELER',
+        travelerId: nearVisitor.id,
+        label: `Talk to ${nearVisitor.name}`,
+      };
+    } else if (nearDigSite) {
+      interaction = {
+        kind: 'DIG_SITE',
+        digSiteId: nearDigSite.id,
+        label: `Dig ${nearDigSite.name}`,
+      };
+    } else if (nearDesertPlot) {
+      interaction = {
+        kind: 'OPEN_DESERT_CIV',
+        buildingId: nearDesertPlot.id,
+        label: nearDesertPlot.constructing
+          ? `${nearDesertPlot.name} (${Math.ceil(nearDesertPlot.buildTimeRemaining ?? 0)}s)`
+          : nearDesertPlot.built
+          ? `Manage ${nearDesertPlot.name}`
+          : `Build ${nearDesertPlot.name}`,
+      };
+    }
+  } else if (activeVehicle) {
     if (nearStation) {
       interaction = nearStation.online
         ? {
@@ -2069,6 +2586,29 @@ export function stepWorld(
     }
     if (interaction.kind === 'BUILD_BUNKER') {
       callbacks.onOpenBuildBunkerModal(interaction.bunkerId);
+      return;
+    }
+    if (interaction.kind === 'ENTER_TENT') {
+      const tentX = world.tentX ?? DESERT_TENT_X;
+      enterTentScene(world, pCenter < tentX ? 'LEFT' : 'RIGHT');
+      return;
+    }
+    if (interaction.kind === 'OPEN_SMITHING') {
+      callbacks.onOpenSmithing?.();
+      return;
+    }
+    if (interaction.kind === 'TALK_TRAVELER') {
+      callbacks.onOpenTraveler?.(interaction.travelerId);
+      return;
+    }
+    if (interaction.kind === 'DIG_SITE') {
+      const ds = (world.digSites ?? []).find((x) => x.id === interaction.digSiteId);
+      if (ds && p.attackCooldown <= 0) {
+        p.attackTimer = 0.24;
+        p.attackCooldown = 0.32;
+        sound.playAttack();
+        performDigAction(world, ds);
+      }
       return;
     }
     if (interaction.kind === 'OPEN_DESERT_CIV') {
@@ -2368,7 +2908,9 @@ export function buildHudSnapshot(world: WorldState): HudSnapshot {
   }
 
   let activeLocationTitle = getDistrictName(p.x, p.y);
-  if (world.scene === 'BUNKER_INTERIOR') {
+  if (world.scene === 'TENT_INTERIOR') {
+    activeLocationTitle = 'Desert Camp Tent · Storage & Bedroll';
+  } else if (world.scene === 'BUNKER_INTERIOR') {
     const b = world.bunkers.find((x) => x.id === world.activeBunkerId);
     const rTitle = getBunkerRoomTitle(world.interior.bunkerRoom ?? 'HALL');
     activeLocationTitle = `${b?.name ?? 'Shelter'} · ${rTitle}`;
@@ -2394,14 +2936,39 @@ export function buildHudSnapshot(world: WorldState): HudSnapshot {
     (activeVeh?.radShieldBonus ?? 0) >= 0.5;
   const desertBuildings = world.desertBuildings ?? [];
   const desertBuiltCount = desertBuildings.filter((b) => b.built).length;
+  const phaseInfo = getDesertPhaseInfo(world);
+  const desertRes = world.desertResources ?? emptyDesertResources();
+  const tentRes = world.tentStorage ?? emptyDesertResources();
+  const desertToolTier = world.desertToolTier ?? 1;
+  const desertToolName = getDesertToolName(desertToolTier);
+  const activeConstructionCount = desertBuildings.filter((b) => b.constructing).length;
+  const visitingTravelerCount = (world.desertTravelers ?? []).filter(
+    (t) => t.status === 'VISITING'
+  ).length;
+  const desertResidentCount = (world.desertTravelers ?? []).filter(
+    (t) => t.status === 'RESIDENT'
+  ).length;
 
   return {
     scene: world.scene,
     chapter: world.chapter ?? 1,
-    activeLocationTitle: isCh2 && world.scene === 'TOWN' ? 'Sunstone Desert Settlement' : activeLocationTitle,
+    activeLocationTitle:
+      isCh2 && world.scene === 'TOWN'
+        ? p.x < (world.tentX ?? DESERT_TENT_X) - 240
+          ? 'West Sunstone Dunes'
+          : p.x > (world.tentX ?? DESERT_TENT_X) + 240
+          ? 'East Sunstone Dunes'
+          : 'Sunstone Camp & Tent'
+        : activeLocationTitle,
     day: world.day,
     dayTimeLeft: world.dayTimeLeft,
     dayDuration: world.dayDuration,
+    isNight: isCh2 ? phaseInfo.isNight : false,
+    dayPhaseLabel: isCh2
+      ? phaseInfo.dayPhaseLabel
+      : world.stormActive
+      ? 'Storm'
+      : 'Daylight',
     stormActive: world.stormActive,
     hp: Math.ceil(p.hp),
     maxHp: p.maxHp,
@@ -2428,7 +2995,7 @@ export function buildHudSnapshot(world: WorldState): HudSnapshot {
     discoveredStoryCount,
     totalStoryCount: storyLogs.length,
     suitProtected: suitProtected || extraProtected,
-    wearingSuit: p.equippedOutfit !== 'SCAVENGER_COAT',
+    wearingSuit: isCh2 ? false : p.equippedOutfit !== 'SCAVENGER_COAT',
     equippedWeapon: p.equippedWeapon,
     ownedWeapons: [...p.ownedWeapons],
     equippedOutfit: p.equippedOutfit,
@@ -2441,14 +3008,27 @@ export function buildHudSnapshot(world: WorldState): HudSnapshot {
     maxEscort: getMaxEscort(world.upgrades),
     rescuedCount: rescued.length,
     totalSurvivors: world.survivors.length,
-    desertPopulation: world.desertPopulation ?? 5,
+    desertPopulation: isCh2 ? desertResidentCount : world.desertPopulation ?? 0,
     desertBuiltCount,
     desertTotalCount: desertBuildings.length,
+    civilizationScore: isCh2 ? getDesertCivilizationScore(world) : 0,
+    desertResources: {...desertRes},
+    tentStorage: {...tentRes},
+    desertToolTier,
+    desertToolName,
+    activeConstructionCount,
+    visitingTravelerCount,
     backpack: {...world.backpack},
     bunkerSupplies: {...world.bunkerSupplies},
-    backpackCount: sumSupplies(world.backpack),
-    backpackCap: getBackpackCap(world.upgrades),
-    districtName: isCh2 ? 'Sunstone Desert' : getDistrictName(p.x, p.y),
+    backpackCount: isCh2 ? sumDesertResources(desertRes) : sumSupplies(world.backpack),
+    backpackCap: isCh2 ? getDesertSatchelCap(world.upgrades) : getBackpackCap(world.upgrades),
+    districtName: isCh2
+      ? p.x < (world.tentX ?? DESERT_TENT_X) - 240
+        ? 'West Dunes'
+        : p.x > (world.tentX ?? DESERT_TENT_X) + 240
+        ? 'East Dunes'
+        : 'Central Camp'
+      : getDistrictName(p.x, p.y),
     distanceToBunker: nearestBunkerDist,
     travelMeters: Math.round((world.distanceTraveled ?? 0) / 14),
     lastMessage: world.lastMessage,
@@ -2477,19 +3057,35 @@ export function renderWorld(
     world.cameraY + (world.shakeTimer > 0 ? (Math.random() - 0.5) * 6 : 0);
 
   const isCh2 = world.chapter === 2;
+  const phaseInfo = isCh2 ? getDesertPhaseInfo(world) : null;
   const cityRepair = isCh2 ? 1.0 : Math.min(1.0, Math.max(0, (world.day - 1) / 48));
 
-  // 1. Sky gradient (Desert Sun / Clean Day 49 Blue Sky / Wasteland Dusk)
-  const stormFactor = isCh2 || cityRepair >= 0.99
-    ? 0
-    : world.stormActive
-    ? 1
-    : Math.max(0, 1 - world.dayTimeLeft / 45);
+  // 1. Sky gradient (Desert Day/Night cycle OR Clean Day 49 Blue Sky OR Wasteland Dusk)
+  const stormFactor =
+    isCh2 || cityRepair >= 0.99
+      ? 0
+      : world.stormActive
+      ? 1
+      : Math.max(0, 1 - world.dayTimeLeft / 45);
   const skyGrad = ctx.createLinearGradient(0, 0, 0, viewH);
-  if (isCh2) {
-    skyGrad.addColorStop(0, '#0EA5E9');
-    skyGrad.addColorStop(0.55, '#F59E0B');
-    skyGrad.addColorStop(1, '#FDE68A');
+  if (isCh2 && phaseInfo) {
+    if (phaseInfo.progress < 0.16) {
+      skyGrad.addColorStop(0, '#1E3A5F');
+      skyGrad.addColorStop(0.55, '#EA580C');
+      skyGrad.addColorStop(1, '#FDE68A');
+    } else if (phaseInfo.progress < 0.62) {
+      skyGrad.addColorStop(0, '#0284C7');
+      skyGrad.addColorStop(0.55, '#F59E0B');
+      skyGrad.addColorStop(1, '#FDE68A');
+    } else if (phaseInfo.progress < 0.78) {
+      skyGrad.addColorStop(0, '#312E81');
+      skyGrad.addColorStop(0.55, '#EA580C');
+      skyGrad.addColorStop(1, '#FDBA74');
+    } else {
+      skyGrad.addColorStop(0, '#040711');
+      skyGrad.addColorStop(0.6, '#0F172A');
+      skyGrad.addColorStop(1, '#1E293B');
+    }
   } else if (cityRepair >= 0.99) {
     skyGrad.addColorStop(0, '#0284C7');
     skyGrad.addColorStop(0.6, '#7DD3FC');
@@ -2502,8 +3098,44 @@ export function renderWorld(
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, viewW, viewH);
 
-  // Sun glow for Desert & Repaired City
-  if (isCh2 || cityRepair >= 0.99) {
+  // Stars & Crescent Moon at night, or Sun arc during Desert/Repaired day
+  if (isCh2 && phaseInfo && phaseInfo.nightFactor > 0.2) {
+    ctx.fillStyle = `rgba(248, 250, 252, ${Math.min(0.9, phaseInfo.nightFactor)})`;
+    for (let i = 0; i < 42; i++) {
+      const sx = ((i * 197 + 43) % Math.max(400, Math.floor(viewW)));
+      const sy = ((i * 89 + 19) % 210);
+      const twinkle = 0.65 + 0.35 * Math.sin(now * 2.5 + i);
+      ctx.globalAlpha = phaseInfo.nightFactor * twinkle;
+      ctx.fillRect(sx, sy, i % 4 === 0 ? 2.5 : 1.5, i % 4 === 0 ? 2.5 : 1.5);
+    }
+    ctx.globalAlpha = 1;
+    if (phaseInfo.nightFactor > 0.4) {
+      const moonX = viewW * 0.78;
+      const moonY = viewH * 0.2;
+      ctx.fillStyle = '#E2E8F0';
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0B1221';
+      ctx.beginPath();
+      ctx.arc(moonX + 6, moonY - 3, 15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (isCh2 && phaseInfo) {
+    const dayRatio = Math.min(1, phaseInfo.progress / 0.78);
+    const sunX = viewW * (0.15 + dayRatio * 0.7);
+    const sunY = viewH * (0.36 - Math.sin(dayRatio * Math.PI) * 0.22);
+    const sunGrad = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 95);
+    sunGrad.addColorStop(0, '#FEF08A');
+    sunGrad.addColorStop(0.35, 'rgba(251, 191, 36, 0.48)');
+    sunGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(sunX - 100, sunY - 100, 200, 200);
+    ctx.fillStyle = '#FEF9C3';
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 24, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (cityRepair >= 0.99) {
     const sunX = viewW * 0.78;
     const sunY = viewH * 0.22;
     const sunGrad = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 95);
@@ -2514,35 +3146,49 @@ export function renderWorld(
     ctx.fillRect(sunX - 100, sunY - 100, 200, 200);
     ctx.fillStyle = '#FEF9C3';
     ctx.beginPath();
-    ctx.arc(sunX, sunY, isCh2 ? 26 : 20, 0, Math.PI * 2);
+    ctx.arc(sunX, sunY, 20, 0, Math.PI * 2);
     ctx.fill();
   }
 
   // Underground earth dark background below GROUND_Y
   const groundScreenY = GROUND_Y - camY;
   if (groundScreenY < viewH) {
-    ctx.fillStyle = isCh2 ? '#92400E' : '#0D0E10';
+    ctx.fillStyle = isCh2
+      ? phaseInfo?.isNight
+        ? '#451A03'
+        : '#92400E'
+      : '#0D0E10';
     ctx.fillRect(0, Math.max(0, groundScreenY), viewW, viewH - groundScreenY);
   }
 
   // Far parallax: Desert mesas & dunes OR City skyline
   if (isCh2) {
-    ctx.fillStyle = '#B45309';
+    ctx.fillStyle = phaseInfo?.isNight ? '#29170B' : '#B45309';
     for (let i = 0; i < 16; i++) {
       const dx = i * 240 - ((camX * 0.14) % 240);
       const dh = 75 + ((i * 41) % 65);
       ctx.beginPath();
       ctx.moveTo(dx - 40, GROUND_Y - camY * 0.35 + 20);
-      ctx.quadraticCurveTo(dx + 90, GROUND_Y - camY * 0.35 - dh, dx + 220, GROUND_Y - camY * 0.35 + 20);
+      ctx.quadraticCurveTo(
+        dx + 90,
+        GROUND_Y - camY * 0.35 - dh,
+        dx + 220,
+        GROUND_Y - camY * 0.35 + 20
+      );
       ctx.fill();
     }
-    ctx.fillStyle = '#D97706';
+    ctx.fillStyle = phaseInfo?.isNight ? '#3F220E' : '#D97706';
     for (let i = 0; i < 18; i++) {
       const dx = i * 190 - ((camX * 0.28) % 190);
       const dh = 40 + ((i * 29) % 45);
       ctx.beginPath();
       ctx.moveTo(dx - 30, GROUND_Y - camY * 0.25 + 30);
-      ctx.quadraticCurveTo(dx + 80, GROUND_Y - camY * 0.25 - dh, dx + 190, GROUND_Y - camY * 0.25 + 30);
+      ctx.quadraticCurveTo(
+        dx + 80,
+        GROUND_Y - camY * 0.25 - dh,
+        dx + 190,
+        GROUND_Y - camY * 0.25 + 30
+      );
       ctx.fill();
     }
   } else {
@@ -2880,9 +3526,13 @@ export function renderWorld(
     }
   }
 
-  // Desert Cacti & Civilization Buildings (Chapter 2)
+  // Desert Cacti, Central Tent, Anvil Forge, Dig Sites, Town Buildings & Travelers (Chapter 2)
   if (isCh2) {
-    for (let cx = 140; cx < world.worldWidth - 150; cx += 280) {
+    const tentX = world.tentX ?? DESERT_TENT_X;
+
+    // Sparse desert cacti
+    for (let cx = 140; cx < world.worldWidth - 150; cx += 310) {
+      if (Math.abs(cx - tentX) < 180) continue;
       if (cx < camX - 80 || cx > camX + viewW + 80) continue;
       ctx.fillStyle = '#15803D';
       ctx.fillRect(cx - 5, GROUND_Y - 42, 10, 42);
@@ -2892,6 +3542,164 @@ export function renderWorld(
       ctx.fillRect(cx + 9, GROUND_Y - 34, 6, 14);
     }
 
+    // West & East Trail Signposts around the Central Tent
+    if (tentX > camX - 240 && tentX < camX + viewW + 240) {
+      // Campfire west of Tent
+      const fireX = tentX - 96;
+      const fireGlow = ctx.createRadialGradient(fireX, GROUND_Y - 12, 4, fireX, GROUND_Y - 12, 85);
+      fireGlow.addColorStop(0, 'rgba(251, 146, 60, 0.38)');
+      fireGlow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = fireGlow;
+      ctx.fillRect(fireX - 90, GROUND_Y - 100, 180, 105);
+      ctx.fillStyle = '#57534E';
+      ctx.fillRect(fireX - 16, GROUND_Y - 6, 32, 6);
+      ctx.fillStyle = '#78350F';
+      ctx.fillRect(fireX - 11, GROUND_Y - 9, 22, 5);
+      const flameH = 14 + Math.sin(now * 14) * 4;
+      ctx.fillStyle = '#EA580C';
+      ctx.beginPath();
+      ctx.moveTo(fireX - 8, GROUND_Y - 8);
+      ctx.lineTo(fireX, GROUND_Y - 8 - flameH);
+      ctx.lineTo(fireX + 8, GROUND_Y - 8);
+      ctx.fill();
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.moveTo(fireX - 4, GROUND_Y - 8);
+      ctx.lineTo(fireX, GROUND_Y - 8 - flameH * 0.65);
+      ctx.lineTo(fireX + 4, GROUND_Y - 8);
+      ctx.fill();
+
+      // Central A-Frame Starter Tent (walk left OR right outside!)
+      ctx.fillStyle = '#78350F';
+      ctx.beginPath();
+      ctx.moveTo(tentX - 60, GROUND_Y);
+      ctx.lineTo(tentX, GROUND_Y - 84);
+      ctx.lineTo(tentX + 60, GROUND_Y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#B45309';
+      ctx.beginPath();
+      ctx.moveTo(tentX - 50, GROUND_Y);
+      ctx.lineTo(tentX, GROUND_Y - 76);
+      ctx.lineTo(tentX + 50, GROUND_Y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#FDE68A';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Tent front flap & warm lantern glow
+      ctx.fillStyle = '#1E140B';
+      ctx.beginPath();
+      ctx.moveTo(tentX - 16, GROUND_Y);
+      ctx.lineTo(tentX, GROUND_Y - 46);
+      ctx.lineTo(tentX + 16, GROUND_Y);
+      ctx.closePath();
+      ctx.fill();
+      const tentGlow = ctx.createRadialGradient(tentX, GROUND_Y - 24, 3, tentX, GROUND_Y - 24, 48);
+      tentGlow.addColorStop(0, 'rgba(251, 191, 36, 0.45)');
+      tentGlow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = tentGlow;
+      ctx.fillRect(tentX - 50, GROUND_Y - 70, 100, 70);
+
+      // Tent Sign & West/East arrows
+      ctx.fillStyle = '#111315';
+      ctx.fillRect(tentX - 46, GROUND_Y - 104, 92, 16);
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = '700 10px "Barlow Condensed", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('CAMP TENT [E]', tentX, GROUND_Y - 93);
+
+      // Directional signs
+      ctx.fillStyle = '#451A03';
+      ctx.fillRect(tentX - 148, GROUND_Y - 38, 4, 38);
+      ctx.fillRect(tentX - 172, GROUND_Y - 36, 52, 14);
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = '700 8px "Barlow Condensed", sans-serif';
+      ctx.fillText('← WEST DIG', tentX - 146, GROUND_Y - 26);
+
+      ctx.fillStyle = '#451A03';
+      ctx.fillRect(tentX + 178, GROUND_Y - 38, 4, 38);
+      ctx.fillRect(tentX + 154, GROUND_Y - 36, 52, 14);
+      ctx.fillStyle = '#FDE68A';
+      ctx.fillText('EAST DIG →', tentX + 180, GROUND_Y - 26);
+
+      // Smithing Anvil & Stone Forge (tentX + 118)
+      const fx = tentX + 118;
+      ctx.fillStyle = '#44403C';
+      ctx.fillRect(fx - 22, GROUND_Y - 34, 24, 34);
+      ctx.fillRect(fx - 16, GROUND_Y - 50, 12, 16);
+      ctx.fillStyle = '#EA580C';
+      ctx.fillRect(fx - 17, GROUND_Y - 18, 14, 10);
+      ctx.fillStyle = '#FDE047';
+      ctx.fillRect(fx - 14, GROUND_Y - 15, 8, 5);
+      // Anvil on stump
+      ctx.fillStyle = '#78350F';
+      ctx.fillRect(fx + 6, GROUND_Y - 16, 14, 16);
+      ctx.fillStyle = '#64748B';
+      ctx.fillRect(fx + 2, GROUND_Y - 24, 24, 8);
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillRect(fx + 4, GROUND_Y - 27, 20, 4);
+      ctx.fillStyle = '#111315';
+      ctx.fillRect(fx - 34, GROUND_Y - 68, 68, 14);
+      ctx.fillStyle = '#FDBA74';
+      ctx.font = '700 9px "Barlow Condensed", sans-serif';
+      ctx.fillText('ANVIL & FORGE', fx, GROUND_Y - 58);
+    }
+
+    // Dig Sites (Stone, Coal, Iron, Deep Vein)
+    for (const ds of world.digSites ?? []) {
+      if (ds.x < camX - 90 || ds.x > camX + viewW + 90) continue;
+      const veinColor =
+        ds.kind === 'COAL_SEAM'
+          ? '#334155'
+          : ds.kind === 'IRON_DEPOSIT'
+          ? '#EA580C'
+          : ds.kind === 'DEEP_VEIN'
+          ? '#0EA5E9'
+          : '#A8A29E';
+      const pitDepth = 6 + ds.depth * 5;
+      // Timber mining frame
+      ctx.fillStyle = '#78350F';
+      ctx.fillRect(ds.x - 28, GROUND_Y - 46, 5, 46);
+      ctx.fillRect(ds.x + 23, GROUND_Y - 46, 5, 46);
+      ctx.fillRect(ds.x - 32, GROUND_Y - 48, 64, 6);
+      // Excavated pit & ore chunk markers
+      ctx.fillStyle = '#29170B';
+      ctx.fillRect(ds.x - 24, GROUND_Y - 4, 48, pitDepth);
+      ctx.fillStyle = veinColor;
+      ctx.fillRect(ds.x - 18, GROUND_Y - 9, 12, 9);
+      ctx.fillRect(ds.x + 4, GROUND_Y - 11, 14, 11);
+      if (ds.chargesLeft > 0) {
+        ctx.fillStyle = '#FDE68A';
+        ctx.fillRect(ds.x - 2, GROUND_Y - 14, 6, 6);
+      }
+      // Label + Tool tier badge
+      ctx.fillStyle = '#111315';
+      ctx.fillRect(ds.x - 46, GROUND_Y - 68, 92, 16);
+      ctx.fillStyle = ds.chargesLeft <= 0 ? '#9CA3AF' : '#FDE68A';
+      ctx.font = '700 9px "Barlow Condensed", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        ds.chargesLeft <= 0
+          ? `${ds.name.toUpperCase()} (DRY)`
+          : `${ds.name.toUpperCase()}`,
+        ds.x,
+        GROUND_Y - 57
+      );
+      if (ds.minToolTier > (world.desertToolTier ?? 1)) {
+        ctx.fillStyle = '#FCA5A5';
+        ctx.font = '600 8px "JetBrains Mono", monospace';
+        ctx.fillText(`Need Tier ${ds.minToolTier} Shovel`, ds.x, GROUND_Y - 34);
+      } else if (ds.digProgress > 0) {
+        ctx.fillStyle = '#111315';
+        ctx.fillRect(ds.x - 24, GROUND_Y - 26, 48, 5);
+        ctx.fillStyle = '#FBBF24';
+        ctx.fillRect(ds.x - 24, GROUND_Y - 26, 48 * Math.min(1, ds.digProgress), 5);
+      }
+    }
+
+    // Desert Town Buildings (Unbuilt Plots, Constructing Scaffolding, Built Town Structures)
     for (const db of world.desertBuildings ?? []) {
       if (db.x < camX - 180 || db.x > camX + viewW + 180) continue;
       if (db.built) {
@@ -2900,10 +3708,9 @@ export function renderWorld(
         const bx = db.x - bw / 2;
         const by = GROUND_Y - bh;
 
-        // Sandstone structure base
         ctx.fillStyle =
           db.kind === 'SOLAR_ARRAY'
-            ? '#1E293B'
+            ? '#7C2D12'
             : db.kind === 'DESERT_FARM'
             ? '#065F46'
             : db.kind === 'BAZAAR'
@@ -2914,11 +3721,7 @@ export function renderWorld(
         ctx.lineWidth = 2;
         ctx.strokeRect(bx, by, bw, bh);
 
-        // Architectural roof / details
-        if (db.kind === 'SOLAR_ARRAY') {
-          ctx.fillStyle = '#0284C7';
-          ctx.fillRect(bx - 10, by - 14, bw + 20, 18);
-        } else if (db.kind === 'WATER_CONDENSER') {
+        if (db.kind === 'WATER_CONDENSER') {
           ctx.fillStyle = '#38BDF8';
           ctx.beginPath();
           ctx.arc(db.x, by, 26, Math.PI, 0);
@@ -2935,7 +3738,11 @@ export function renderWorld(
           ctx.fill();
         }
 
-        // Doorway & Sign
+        // Warm lit windows at night
+        ctx.fillStyle = phaseInfo?.isNight ? '#FDE047' : '#FEF3C7';
+        ctx.fillRect(bx + 16, by + 24, 16, 18);
+        ctx.fillRect(bx + bw - 32, by + 24, 16, 18);
+
         ctx.fillStyle = '#451A03';
         ctx.fillRect(db.x - 16, GROUND_Y - 46, 32, 46);
         ctx.fillStyle = '#111315';
@@ -2944,15 +3751,28 @@ export function renderWorld(
         ctx.font = '700 10px "Barlow Condensed", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(`${db.name.toUpperCase()} LV.${db.level}`, db.x, by - 11);
-
-        // Walking desert settler near each built building
-        const sx = db.x + Math.sin(now * 1.4 + db.x) * 38;
-        ctx.fillStyle = '#F59E0B';
-        ctx.fillRect(sx - 6, GROUND_Y - 28, 12, 18);
-        ctx.fillStyle = '#FDE68A';
-        ctx.fillRect(sx - 5, GROUND_Y - 38, 10, 10);
+      } else if (db.constructing) {
+        // Active construction scaffolding & countdown bar
+        const total = Math.max(1, db.buildTimeTotal ?? 20);
+        const rem = Math.max(0, db.buildTimeRemaining ?? 0);
+        const pct = Math.max(0, Math.min(1, 1 - rem / total));
+        ctx.fillStyle = '#78350F';
+        ctx.fillRect(db.x - 52, GROUND_Y - 76, 6, 76);
+        ctx.fillRect(db.x + 46, GROUND_Y - 76, 6, 76);
+        ctx.fillRect(db.x - 54, GROUND_Y - 78, 108, 6);
+        ctx.fillStyle = '#D97706';
+        ctx.fillRect(db.x - 42, GROUND_Y - Math.max(14, 62 * pct), 84, Math.max(14, 62 * pct));
+        ctx.fillStyle = '#111315';
+        ctx.fillRect(db.x - 54, GROUND_Y - 98, 108, 16);
+        ctx.fillStyle = '#FBBF24';
+        ctx.font = '700 9px "Barlow Condensed", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`BUILDING · ${Math.ceil(rem)}s`, db.x, GROUND_Y - 87);
+        ctx.fillStyle = '#111315';
+        ctx.fillRect(db.x - 44, GROUND_Y - 80, 88, 5);
+        ctx.fillStyle = '#34D399';
+        ctx.fillRect(db.x - 44, GROUND_Y - 80, 88 * pct, 5);
       } else {
-        // Unbuilt Desert Construction Plot
         ctx.fillStyle = 'rgba(217, 119, 6, 0.25)';
         ctx.fillRect(db.x - 54, GROUND_Y - 12, 108, 12);
         ctx.strokeStyle = '#FBBF24';
@@ -2965,7 +3785,42 @@ export function renderWorld(
         ctx.fillText(db.name.toUpperCase(), db.x, GROUND_Y - 42);
         ctx.fillStyle = '#FDE68A';
         ctx.font = '600 9px "JetBrains Mono", monospace';
-        ctx.fillText(`${db.scrapCost}S · ${db.fuelCost}F · ${db.capsCost}c`, db.x, GROUND_Y - 24);
+        ctx.fillText(
+          `${db.stoneCost}St · ${db.coalCost}C · ${db.ironCost}Ir`,
+          db.x,
+          GROUND_Y - 24
+        );
+      }
+    }
+
+    // Desert Visitors & Permanent Town Residents (Normal Humans!)
+    for (const tr of world.desertTravelers ?? []) {
+      if (tr.x < camX - 60 || tr.x > camX + viewW + 60) continue;
+      drawHumanSprite(ctx, tr.x, GROUND_Y - 21, tr.facing, {
+        vx: tr.vx,
+        onGround: true,
+        animTime: now * 2.2,
+        shirtColor: tr.coatColor,
+        pantsColor: '#1E293B',
+        hairColor: '#292524',
+        showTool: false,
+      });
+
+      ctx.textAlign = 'center';
+      if (tr.status === 'VISITING') {
+        const bob = Math.sin(now * 4) * 2.5;
+        ctx.fillStyle = 'rgba(17, 19, 21, 0.9)';
+        ctx.fillRect(tr.x - 42, GROUND_Y - 66 + bob, 84, 18);
+        ctx.strokeStyle = '#FBBF24';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(tr.x - 42, GROUND_Y - 66 + bob, 84, 18);
+        ctx.fillStyle = '#FDE68A';
+        ctx.font = '700 9px "Barlow Condensed", sans-serif';
+        ctx.fillText(`${tr.name} · TALK [E]`, tr.x, GROUND_Y - 54 + bob);
+      } else if (tr.status === 'RESIDENT') {
+        ctx.fillStyle = '#A7F3D0';
+        ctx.font = '600 9px "Barlow Condensed", sans-serif';
+        ctx.fillText(`${tr.name}`, tr.x, GROUND_Y - 48);
       }
     }
   }
@@ -3225,15 +4080,28 @@ export function renderWorld(
     );
   }
 
-  // Player (Outfit-colored!)
+  // Player (Normal Human with Shovel in Ch.2, Radiation Suit in Ch.1)
   const p = world.player;
   const outfit = OUTFITS[p.equippedOutfit];
   const weapon = WEAPONS[p.equippedWeapon];
   const flashInvuln = p.invulnTimer > 0 && Math.floor(now * 16) % 2 === 0;
   if (!flashInvuln) {
-    ctx.save();
-    ctx.translate(p.x + p.w / 2, p.y + p.h / 2);
-    ctx.scale(p.facing, 1);
+    if (isCh2) {
+      drawHumanSprite(ctx, p.x + p.w / 2, p.y + p.h / 2, p.facing, {
+        vx: p.vx,
+        onGround: p.onGround,
+        animTime: p.animTime,
+        shirtColor: '#D97706',
+        pantsColor: '#1E293B',
+        hairColor: '#3E2723',
+        toolTier: world.desertToolTier ?? 1,
+        swingTimer: p.attackTimer,
+        showTool: true,
+      });
+    } else {
+      ctx.save();
+      ctx.translate(p.x + p.w / 2, p.y + p.h / 2);
+      ctx.scale(p.facing, 1);
 
     // 1. Dual High-Pressure Oxygen Cylinders (Backpack)
     ctx.fillStyle = '#334155';
@@ -3344,7 +4212,8 @@ export function renderWorld(
       ctx.fillRect(6, -3, 14, 5);
     }
 
-    ctx.restore();
+      ctx.restore();
+    }
   }
 
   // Particles & Floating Texts
@@ -3404,6 +4273,11 @@ export function renderWorld(
   }
 
   ctx.restore();
+
+  if (isCh2 && phaseInfo && phaseInfo.nightFactor > 0.05) {
+    ctx.fillStyle = `rgba(6, 10, 24, ${0.46 * phaseInfo.nightFactor})`;
+    ctx.fillRect(0, 0, viewW, viewH);
+  }
 
   if (world.stormActive) {
     ctx.fillStyle = `rgba(180, 83, 9, ${0.14 + Math.sin(now * 2) * 0.04})`;

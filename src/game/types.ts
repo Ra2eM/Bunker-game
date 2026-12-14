@@ -11,7 +11,7 @@ export type GameScreen =
   | 'VICTORY'
   | 'GAME_OVER';
 
-export type SceneMode = 'TOWN' | 'BUNKER_INTERIOR' | 'SHOP_INTERIOR';
+export type SceneMode = 'TOWN' | 'BUNKER_INTERIOR' | 'SHOP_INTERIOR' | 'TENT_INTERIOR';
 
 export type BunkerRoomId =
   | 'HALL'
@@ -404,7 +404,13 @@ export type TownInteraction =
   | {kind: 'REPAIR_BUNKER'; label: string}
   | {kind: 'SHOP_COUNTER'; shopId: ShopId; label: string}
   | {kind: 'TALK_SURVIVOR'; survivorId: string; label: string}
-  | {kind: 'OPEN_DESERT_CIV'; buildingId?: string; label: string};
+  | {kind: 'OPEN_DESERT_CIV'; buildingId?: string; label: string}
+  | {kind: 'ENTER_TENT'; label: string}
+  | {kind: 'TENT_STORAGE'; label: string}
+  | {kind: 'SLEEP_TENT'; label: string}
+  | {kind: 'DIG_SITE'; digSiteId: string; label: string}
+  | {kind: 'OPEN_SMITHING'; label: string}
+  | {kind: 'TALK_TRAVELER'; travelerId: string; label: string};
 
 export interface InteriorState {
   bunkerRoom?: BunkerRoomId;
@@ -434,6 +440,52 @@ export type DesertBuildingKind =
   | 'SCHOOL'
   | 'CITADEL_HALL';
 
+export interface DesertResources {
+  stone: number;
+  coal: number;
+  iron: number;
+  forgedTools: number;
+  food: number;
+  water: number;
+}
+
+export type DigSiteKind = 'STONE_QUARRY' | 'COAL_SEAM' | 'IRON_DEPOSIT' | 'DEEP_VEIN';
+
+export interface DigSite {
+  id: string;
+  kind: DigSiteKind;
+  name: string;
+  x: number;
+  y: number;
+  depth: number;
+  maxDepth: number;
+  digProgress: number;
+  chargesLeft: number;
+  maxCharges: number;
+  minToolTier: number;
+}
+
+export interface DesertTraveler {
+  id: string;
+  name: string;
+  role: string;
+  coatColor: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  onGround: boolean;
+  greeting: string;
+  desiredTrait: string;
+  status: 'VISITING' | 'RESIDENT' | 'LEAVING';
+  stayChanceBonus: number;
+  homeBuildingId?: string;
+  pauseTimer?: number;
+  targetX?: number;
+  talkedToday?: boolean;
+}
+
 export interface DesertBuilding {
   id: string;
   kind: DesertBuildingKind;
@@ -442,14 +494,26 @@ export interface DesertBuilding {
   x: number;
   built: boolean;
   level: number;
+  stoneCost: number;
+  coalCost: number;
+  ironCost: number;
+  toolCost?: number;
   scrapCost: number;
   fuelCost: number;
   capsCost: number;
+  constructing?: boolean;
+  buildTimeRemaining?: number;
+  buildTimeTotal?: number;
+  buildTargetLevel?: number;
   dailyCaps?: number;
   dailyFood?: number;
   dailyWater?: number;
   dailyScrap?: number;
+  dailyStone?: number;
+  dailyCoal?: number;
+  dailyIron?: number;
   settlersAdded: number;
+  civValue: number;
 }
 
 export interface WorldState {
@@ -461,6 +525,7 @@ export interface WorldState {
   worldWidth: number;
   bunkerX: number;
   bunkerY: number;
+  tentX?: number;
   scene: SceneMode;
   activeBunkerId: string;
   activeShopId: ShopId | null;
@@ -474,6 +539,13 @@ export interface WorldState {
   storyLogs?: StoryEntry[];
   desertBuildings?: DesertBuilding[];
   desertPopulation?: number;
+  digSites?: DigSite[];
+  desertTravelers?: DesertTraveler[];
+  desertResources?: DesertResources;
+  tentStorage?: DesertResources;
+  desertToolTier?: number;
+  desertSmithedCount?: number;
+  tentStorageLevel?: number;
   activeCharging?: ActiveChargingState | null;
   interior: InteriorState;
   crisis: BunkerCrisis | null;
@@ -510,6 +582,8 @@ export interface HudSnapshot {
   day: number;
   dayTimeLeft: number;
   dayDuration: number;
+  isNight: boolean;
+  dayPhaseLabel: string;
   stormActive: boolean;
   hp: number;
   maxHp: number;
@@ -550,6 +624,13 @@ export interface HudSnapshot {
   desertPopulation: number;
   desertBuiltCount: number;
   desertTotalCount: number;
+  civilizationScore: number;
+  desertResources: DesertResources;
+  tentStorage: DesertResources;
+  desertToolTier: number;
+  desertToolName: string;
+  activeConstructionCount: number;
+  visitingTravelerCount: number;
   backpack: Supplies;
   bunkerSupplies: Supplies;
   backpackCount: number;

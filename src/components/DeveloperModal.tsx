@@ -3,15 +3,23 @@ import {
   Check,
   Compass,
   KeyRound,
+  Moon,
+  Pickaxe,
   ShieldAlert,
   Shirt,
   Sparkles,
+  Sun,
   Users,
   X,
   Zap,
 } from 'lucide-react';
 import {OutfitId, Upgrades, WeaponId, WorldState} from '../game/types';
-import {getPowerBankMax, getSuitMaxCharge} from '../game/world';
+import {
+  createDesertTravelerCandidate,
+  emptyDesertResources,
+  getPowerBankMax,
+  getSuitMaxCharge,
+} from '../game/world';
 
 interface DeveloperModalProps {
   world: WorldState;
@@ -186,6 +194,58 @@ export function DeveloperModal({
     notify('Health, battery & stamina restored!');
   };
 
+  const handleDesertFillMaterials = () => {
+    const chest = world.tentStorage ?? emptyDesertResources();
+    world.tentStorage = chest;
+    chest.stone += 120;
+    chest.coal += 80;
+    chest.iron += 60;
+    chest.forgedTools += 15;
+    chest.food += 30;
+    chest.water += 30;
+    onUpdate();
+    notify('Added Stone, Coal, Iron, Toolkits & Rations to Tent!');
+  };
+
+  const handleDesertMaxShovel = () => {
+    world.desertToolTier = 4;
+    onUpdate();
+    notify('Shovel forged to Tier 4 (Steel Master)!');
+  };
+
+  const handleDesertFinishBuilds = () => {
+    let count = 0;
+    for (const db of world.desertBuildings ?? []) {
+      if (db.constructing) {
+        db.constructing = false;
+        db.buildTimeRemaining = 0;
+        db.built = true;
+        db.level = db.buildTargetLevel ?? Math.max(1, db.level + 1);
+        count += 1;
+      }
+    }
+    onUpdate();
+    notify(count > 0 ? `Completed ${count} active builds!` : 'No active construction running.');
+  };
+
+  const handleDesertSpawnVisitor = () => {
+    if (!world.desertTravelers) world.desertTravelers = [];
+    const trav = createDesertTravelerCandidate(
+      Math.floor(Math.random() * 1000),
+      true
+    );
+    world.desertTravelers.push(trav);
+    onUpdate();
+    notify(`${trav.name} (${trav.role}) spawned near camp!`);
+  };
+
+  const handleDesertSetTime = (mode: 'DAWN' | 'NIGHT') => {
+    const dur = Math.max(60, world.dayDuration || 180);
+    world.dayTimeLeft = mode === 'DAWN' ? dur : Math.round(dur * 0.16);
+    onUpdate();
+    notify(mode === 'DAWN' ? 'Time set to Dawn.' : 'Time set to Night.');
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-3 safe-hud-padding">
       <div className="w-full max-w-2xl max-h-[92dvh] bg-[#181B1E] border border-amber-500/35 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
@@ -257,61 +317,114 @@ export function DeveloperModal({
           ) : (
             <>
               {/* Quick Actions Grid (2 cols on small portrait, 3 cols on 19.5:9 landscape) */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleSetAllUpgrades(75)}
-                  className="min-h-[34px] px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span className="truncate">Upgrades Max (75)</span>
-                </button>
+              {world.chapter === 2 ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleDesertFillMaterials}
+                    className="min-h-[34px] px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span className="truncate">+Stone/Coal/Iron</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDesertMaxShovel}
+                    className="min-h-[34px] px-2 rounded-lg bg-orange-500/20 hover:bg-orange-500/30 border border-orange-400/40 text-orange-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                  >
+                    <Pickaxe className="w-3.5 h-3.5 text-orange-300 shrink-0" />
+                    <span className="truncate">Tier 4 Shovel</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDesertFinishBuilds}
+                    className="min-h-[34px] px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                  >
+                    <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                    <span className="truncate">Finish Builds</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDesertSpawnVisitor}
+                    className="min-h-[34px] px-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                  >
+                    <Users className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+                    <span className="truncate">Spawn Traveler</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDesertSetTime('DAWN')}
+                    className="min-h-[34px] px-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                  >
+                    <Sun className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                    <span className="truncate">Set Dawn</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDesertSetTime('NIGHT')}
+                    className="min-h-[34px] px-2 rounded-lg bg-slate-500/20 hover:bg-slate-500/30 border border-slate-400/40 text-slate-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                  >
+                    <Moon className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                    <span className="truncate">Set Night</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleSetAllUpgrades(75)}
+                    className="min-h-[34px] px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span className="truncate">Upgrades Max (75)</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => handleSetAllUpgrades(25)}
-                  className="min-h-[34px] px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                  <span className="truncate">Upgrades Lv.25</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSetAllUpgrades(25)}
+                    className="min-h-[34px] px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <span className="truncate">Upgrades Lv.25</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={handleUnlockAllGear}
-                  className="min-h-[34px] px-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
-                >
-                  <Shirt className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
-                  <span className="truncate">Unlock 5 Suits+Guns</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={handleUnlockAllGear}
+                    className="min-h-[34px] px-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                  >
+                    <Shirt className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+                    <span className="truncate">Unlock 5 Suits+Guns</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={handleCompleteBunkersAndSurvivors}
-                  className="min-h-[34px] px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
-                >
-                  <Users className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-                  <span className="truncate">Save All & Bunkers</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={handleCompleteBunkersAndSurvivors}
+                    className="min-h-[34px] px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                  >
+                    <Users className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                    <span className="truncate">Save All & Bunkers</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={handleFullRestore}
-                  className="min-h-[34px] px-2 rounded-lg bg-teal-500/20 hover:bg-teal-500/30 border border-teal-400/40 text-teal-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
-                >
-                  <Check className="w-3.5 h-3.5 text-teal-300 shrink-0" />
-                  <span className="truncate">Full HP & Battery</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={handleFullRestore}
+                    className="min-h-[34px] px-2 rounded-lg bg-teal-500/20 hover:bg-teal-500/30 border border-teal-400/40 text-teal-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                  >
+                    <Check className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+                    <span className="truncate">Full HP & Battery</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={handleMaxResources}
-                  className="min-h-[34px] px-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
-                >
-                  <Zap className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                  <span className="truncate">Max All Resources</span>
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={handleMaxResources}
+                    className="min-h-[34px] px-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                  >
+                    <Zap className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                    <span className="truncate">Max All Resources</span>
+                  </button>
+                </div>
+              )}
 
               {/* Set Resources (Fuel, Scrap, Caps, Cores) */}
               <div className="bg-[#111315] border border-white/10 rounded-xl p-2.5 space-y-1.5">

@@ -8,8 +8,11 @@ import {
   Crosshair,
   Droplets,
   Flame,
+  Hammer,
   HeartPulse,
   Lock,
+  Mountain,
+  Pickaxe,
   Pill,
   PlugZap,
   Radiation,
@@ -22,13 +25,17 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import {getDesertSatchelCap} from '../game/engine';
 import {OUTFITS, RARITY_META, WEAPONS} from '../game/items';
 import {OutfitId, SupplyKind, WeaponId, WorldState} from '../game/types';
 import {
+  emptyDesertResources,
   getBackpackCap,
+  getDesertToolName,
   getMaxEscort,
   getPowerBankMax,
   getSuitMaxCharge,
+  sumDesertResources,
   sumSupplies,
 } from '../game/world';
 
@@ -62,8 +69,198 @@ export function BackpackModal({
   onClose,
 }: BackpackModalProps) {
   const [tab, setTab] = useState<'SUPPLIES' | 'WEAPONS' | 'OUTFITS'>('SUPPLIES');
-  const pack = world.backpack;
   const p = world.player;
+
+  if (world.chapter === 2) {
+    const satchel = world.desertResources ?? emptyDesertResources();
+    const chest = world.tentStorage ?? emptyDesertResources();
+    const load = sumDesertResources(satchel);
+    const cap = getDesertSatchelCap(world.upgrades);
+    const toolTier = world.desertToolTier ?? 1;
+    const desertRows: Array<{
+      key: keyof typeof satchel;
+      useKey?: BackpackUseKind;
+      name: string;
+      count: number;
+      chestCount: number;
+      effect: string | null;
+      usable: boolean;
+      color: string;
+      icon: React.ReactNode;
+    }> = [
+      {
+        key: 'stone',
+        name: 'Sandstone & Stone',
+        count: satchel.stone,
+        chestCount: chest.stone,
+        effect: 'Building & Forging',
+        usable: false,
+        color: 'text-amber-300',
+        icon: <Mountain className="w-4 h-4 text-amber-400" />,
+      },
+      {
+        key: 'coal',
+        name: 'Coal',
+        count: satchel.coal,
+        chestCount: chest.coal,
+        effect: 'Forge Fuel & Cooking',
+        usable: false,
+        color: 'text-slate-300',
+        icon: <Flame className="w-4 h-4 text-orange-400" />,
+      },
+      {
+        key: 'iron',
+        name: 'Iron Ore',
+        count: satchel.iron,
+        chestCount: chest.iron,
+        effect: 'Tier 3+ Tools & Town',
+        usable: false,
+        color: 'text-orange-300',
+        icon: <Hammer className="w-4 h-4 text-orange-300" />,
+      },
+      {
+        key: 'forgedTools',
+        name: 'Forged Toolkits',
+        count: satchel.forgedTools,
+        chestCount: chest.forgedTools,
+        effect: 'Major Builds & Rush -15s',
+        usable: false,
+        color: 'text-sky-300',
+        icon: <Wrench className="w-4 h-4 text-sky-400" />,
+      },
+      {
+        key: 'food',
+        useKey: 'FOOD',
+        name: 'Desert Rations',
+        count: satchel.food,
+        chestCount: chest.food,
+        effect: 'Eat (+38 Food · +15 HP)',
+        usable: satchel.food > 0 && (p.hunger < 100 || p.hp < p.maxHp),
+        color: 'text-emerald-300',
+        icon: <Utensils className="w-4 h-4 text-emerald-400" />,
+      },
+      {
+        key: 'water',
+        useKey: 'WATER',
+        name: 'Clean Water',
+        count: satchel.water,
+        chestCount: chest.water,
+        effect: 'Drink (+18 HP · +35 Stam)',
+        usable: satchel.water > 0 && (p.hp < p.maxHp || p.stamina < 100),
+        color: 'text-cyan-300',
+        icon: <Droplets className="w-4 h-4 text-cyan-400" />,
+      },
+    ];
+
+    return (
+      <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 safe-hud-padding">
+        <div className="w-full max-w-2xl max-h-full bg-[#181B1E] border border-amber-500/35 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
+          <div className="px-4 py-3 border-b border-white/10 bg-[#14171A] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-400">
+                <Backpack className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="font-display text-2xl font-bold text-[#F3EFE6] leading-none">
+                  Desert Satchel & Digging Tool
+                </h2>
+                <p className="text-xs font-mono-tabular text-[#9CA3AF] mt-0.5">
+                  Carry {load}/{cap} · HP {Math.ceil(p.hp)}/{p.maxHp} · Hunger {Math.round(p.hunger)}%
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close satchel"
+              className="min-w-[38px] min-h-[38px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] flex items-center justify-center transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div className="flex-1 custom-scroll p-3 sm:p-4 space-y-3">
+            <div className="bg-[#14171A] border border-orange-400/35 rounded-xl p-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg bg-orange-500/15 border border-orange-400/35 flex items-center justify-center text-orange-300">
+                  <Pickaxe className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-[#F3EFE6]">
+                    {getDesertToolName(toolTier)} (Tier {toolTier}/4)
+                  </p>
+                  <p className="text-xs text-[#9CA3AF]">
+                    Press F / Dig at mineral pits to gather Stone, Coal, and Iron. Forge upgrades at the Camp Anvil.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {desertRows.map((item) => (
+                <div
+                  key={item.key}
+                  className="bg-[#14171A] border border-white/10 rounded-xl p-3 flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center shrink-0">
+                      {item.icon}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#F3EFE6] truncate">
+                        {item.name}
+                      </p>
+                      <p className={`text-xs font-mono-tabular ${item.color}`}>
+                        Pack {item.count} · Tent {item.chestCount}
+                      </p>
+                      {item.effect && (
+                        <p className="text-[10px] text-[#9CA3AF] truncate">{item.effect}</p>
+                      )}
+                    </div>
+                  </div>
+                  {item.useKey && (
+                    <button
+                      type="button"
+                      disabled={!item.usable}
+                      onClick={() => onUseItem(item.useKey!)}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-30 text-emerald-300 text-xs font-semibold transition whitespace-nowrap"
+                    >
+                      Use
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-[#111315] border border-white/10 rounded-xl p-3">
+              <p className="text-xs font-semibold text-amber-400 mb-1.5">
+                Camp Upgrades (Manage inside Tent)
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs font-mono-tabular text-[#D6CFC2]">
+                <span>Satchel Lv {world.upgrades.packLevel ?? 0}/8</span>
+                <span>Boots Lv {world.upgrades.bootsLevel ?? 0}/6</span>
+                <span>Digging Lv {world.upgrades.crowbarLevel ?? 0}/6</span>
+                <span>Tent Lv {world.tentStorageLevel ?? 0}/8</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="px-4 py-2.5 border-t border-white/10 bg-[#14171A] flex items-center justify-between gap-2 text-xs text-[#9CA3AF]">
+            <span>Store extra materials inside your Tent Chest to free carrying space.</span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[36px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-xs transition whitespace-nowrap"
+            >
+              Back to Desert
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const pack = world.backpack;
   const load = sumSupplies(pack);
   const cap = getBackpackCap(world.upgrades);
   const suitMax = getSuitMaxCharge(world.upgrades);

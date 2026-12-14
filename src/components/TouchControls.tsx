@@ -8,12 +8,14 @@ import {
   DoorOpen,
   Hammer,
   PlugZap,
+  Shovel,
   Zap,
 } from 'lucide-react';
 import {WEAPONS} from '../game/items';
 import {WeaponId} from '../game/types';
 
 interface TouchControlsProps {
+  chapter?: number;
   interactionLabel: string | null;
   canFieldMed: boolean;
   canPowerBank: boolean;
@@ -34,6 +36,7 @@ interface TouchControlsProps {
 }
 
 export function TouchControls({
+  chapter = 1,
   interactionLabel,
   canFieldMed,
   canPowerBank,
@@ -52,6 +55,7 @@ export function TouchControls({
   onFieldMed,
   onPowerBank,
 }: TouchControlsProps) {
+  const isCh2 = chapter === 2;
   const padRef = useRef<HTMLDivElement | null>(null);
   const movePointerId = useRef<number | null>(null);
   const jumpPointerId = useRef<number | null>(null);
@@ -144,9 +148,9 @@ export function TouchControls({
 
       {/* Right thumb zone: Compact multi-column action buttons */}
       <div className="pointer-events-auto flex items-end gap-2">
-        {(canPowerBank || canFieldMed) && (
+        {((!isCh2 && canPowerBank) || canFieldMed) && (
           <div className="flex flex-col items-center gap-1.5">
-            {canPowerBank && (
+            {!isCh2 && canPowerBank && (
               <button
                 type="button"
                 onPointerDown={(e) => {
@@ -168,7 +172,7 @@ export function TouchControls({
                   e.preventDefault();
                   onFieldMed();
                 }}
-                aria-label="Use Food or Medical Supply"
+                aria-label={isCh2 ? 'Eat or Drink Rations' : 'Use Food or Medical Supply'}
                 className="w-11 h-11 rounded-xl bg-red-600/85 active:bg-red-500 border border-red-300/40 text-white flex items-center justify-center shadow-lg active:scale-95 transition"
               >
                 <Cross className="w-5 h-5" />
@@ -179,7 +183,7 @@ export function TouchControls({
 
         {showAttack && (
           <div className="flex flex-col items-center gap-1.5">
-            {ownedWeaponCount > 1 && (
+            {!isCh2 && ownedWeaponCount > 1 && (
               <button
                 type="button"
                 onPointerDown={(e) => {
@@ -200,16 +204,24 @@ export function TouchControls({
                 e.preventDefault();
                 onAttack();
               }}
-              aria-label={weapon.kind === 'RANGED' ? 'Fire weapon' : 'Strike'}
+              aria-label={
+                isCh2
+                  ? 'Dig with Shovel'
+                  : weapon.kind === 'RANGED'
+                  ? 'Fire weapon'
+                  : 'Strike'
+              }
               className="w-14 h-14 rounded-2xl bg-[#111315]/75 active:bg-amber-500/85 active:text-[#111315] backdrop-blur-md border border-white/20 text-[#E2DDD5] flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
             >
-              {weapon.kind === 'RANGED' ? (
+              {isCh2 ? (
+                <Shovel className="w-5 h-5 text-amber-300" />
+              ) : weapon.kind === 'RANGED' ? (
                 <Crosshair className="w-5 h-5" />
               ) : (
                 <Hammer className="w-5 h-5" />
               )}
               <span className="text-[10px] font-semibold mt-0.5">
-                {weapon.kind === 'RANGED' ? `Fire (${ammo})` : 'Hit'}
+                {isCh2 ? 'Dig' : weapon.kind === 'RANGED' ? `Fire (${ammo})` : 'Hit'}
               </span>
             </button>
           </div>

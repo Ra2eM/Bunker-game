@@ -29,9 +29,17 @@ import {DeveloperModal} from './components/DeveloperModal';
 import {HudOverlay} from './components/HudOverlay';
 import {ResetConfirmModal} from './components/ResetConfirmModal';
 import {ShopListing, ShopModal} from './components/ShopModal';
+import {SmithingModal} from './components/SmithingModal';
 import {StoryModal} from './components/StoryModal';
+import {
+  DesertResourceKey,
+  getTentUpgradeCost,
+  TentModal,
+  TentUpgradeKey,
+} from './components/TentModal';
 import {TitleScreen} from './components/TitleScreen';
 import {TouchControls} from './components/TouchControls';
+import {TravelerModal} from './components/TravelerModal';
 import {VictoryModal} from './components/VictoryModal';
 import {WardrobeModal} from './components/WardrobeModal';
 import {auth, signInWithGoogle, signOutAccount} from './firebase';
@@ -42,6 +50,7 @@ import {
 import {
   buildHudSnapshot,
   cycleWeapon,
+  getDesertSatchelCap,
   renderWorld,
   setToast,
   startNextDay,
@@ -76,10 +85,15 @@ import {
   addSupply,
   createChapter2World,
   createInitialWorld,
+  emptyDesertResources,
   getChapter1Status,
+  getDesertCivilizationScore,
+  getDesertToolName,
+  getDesertTravelerStayChance,
   getPowerBankMax,
   getSuitMaxCharge,
   getUpgradeCost,
+  sumDesertResources,
 } from './game/world';
 
 export default function App() {
@@ -111,6 +125,9 @@ export default function App() {
   const [showResetModal, setShowResetModal] = useState(false);
   const [showDesertCivModal, setShowDesertCivModal] = useState(false);
   const [focusDesertBuildingId, setFocusDesertBuildingId] = useState<string | null>(null);
+  const [showTentModal, setShowTentModal] = useState(false);
+  const [showSmithingModal, setShowSmithingModal] = useState(false);
+  const [activeTravelerId, setActiveTravelerId] = useState<string | null>(null);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pauseFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -265,6 +282,9 @@ export default function App() {
       setShowResetModal(false);
       setShowDeveloperModal(false);
       setShowDesertCivModal(false);
+      setShowTentModal(false);
+      setShowSmithingModal(false);
+      setActiveTravelerId(null);
       setDeathBackupNotice(null);
       setHud(buildHudSnapshot(fresh));
       setScreen('PLAYING');
@@ -300,6 +320,9 @@ export default function App() {
     saveWorld(ch2);
     setSaveSummary(loadStats());
     setShowDesertCivModal(false);
+    setShowTentModal(false);
+    setShowSmithingModal(false);
+    setActiveTravelerId(null);
     setHud(buildHudSnapshot(ch2));
     setScreen('PLAYING');
   }, [unlockChapter2Flag]);
@@ -319,6 +342,9 @@ export default function App() {
       setSaveSummary(loadStats());
       setShowDeveloperModal(false);
       setShowDesertCivModal(false);
+      setShowTentModal(false);
+      setShowSmithingModal(false);
+      setActiveTravelerId(null);
       setHud(buildHudSnapshot(nextWorld));
       setScreen('PLAYING');
     },
@@ -494,6 +520,18 @@ export default function App() {
         if (e.key === 'Escape') setShowDesertCivModal(false);
         return;
       }
+      if (showTentModal) {
+        if (e.key === 'Escape') setShowTentModal(false);
+        return;
+      }
+      if (showSmithingModal) {
+        if (e.key === 'Escape') setShowSmithingModal(false);
+        return;
+      }
+      if (activeTravelerId) {
+        if (e.key === 'Escape') setActiveTravelerId(null);
+        return;
+      }
       if (cloudSavesOpen) {
         if (e.key === 'Escape') {
           setCloudSavesOpen(false);
@@ -544,20 +582,26 @@ export default function App() {
         inp.attackJustPressed = true;
       }
       if (code === 'KeyQ') {
-        cycleWeapon(worldRef.current);
-        setHud(buildHudSnapshot(worldRef.current));
+        if (worldRef.current.chapter !== 2) {
+          cycleWeapon(worldRef.current);
+          setHud(buildHudSnapshot(worldRef.current));
+        }
       }
       if (code === 'KeyV') {
-        if (worldRef.current.scene === 'BUNKER_INTERIOR') {
-          setModalVersion((v) => v + 1);
-          setScreen('WARDROBE');
-        } else {
-          setToast(worldRef.current, 'Enter a Bunker to change suits at the 5 Suit Stations.', 2.8);
+        if (worldRef.current.chapter !== 2) {
+          if (worldRef.current.scene === 'BUNKER_INTERIOR') {
+            setModalVersion((v) => v + 1);
+            setScreen('WARDROBE');
+          } else {
+            setToast(worldRef.current, 'Enter a Bunker to change suits at the 5 Suit Stations.', 2.8);
+          }
         }
       }
       if (code === 'KeyR') {
-        togglePowerBankTransfer(worldRef.current);
-        setHud(buildHudSnapshot(worldRef.current));
+        if (worldRef.current.chapter !== 2) {
+          togglePowerBankTransfer(worldRef.current);
+          setHud(buildHudSnapshot(worldRef.current));
+        }
       }
       if (code === 'KeyE') {
         inp.interactJustPressed = true;
@@ -570,7 +614,9 @@ export default function App() {
         openBackpack();
       }
       if (code === 'KeyL') {
-        openStoryArchive(null);
+        if (worldRef.current.chapter !== 2) {
+          openStoryArchive(null);
+        }
       }
       if (code === 'Escape' || code === 'KeyP') {
         if (worldRef.current.player.hp > 0) {
@@ -613,6 +659,9 @@ export default function App() {
     showResetModal,
     showDeveloperModal,
     showDesertCivModal,
+    showTentModal,
+    showSmithingModal,
+    activeTravelerId,
   ]);
 
   // Main 60fps Game Loop
@@ -672,6 +721,24 @@ export default function App() {
               setFocusDesertBuildingId(buildingId ?? null);
               setModalVersion((v) => v + 1);
               setShowDesertCivModal(true);
+            },
+            onOpenTentStorage: () => {
+              saveWorld(worldRef.current);
+              setModalVersion((v) => v + 1);
+              setShowTentModal(true);
+            },
+            onSleepTent: () => {
+              handleRestDesertDay();
+            },
+            onOpenSmithing: () => {
+              saveWorld(worldRef.current);
+              setModalVersion((v) => v + 1);
+              setShowSmithingModal(true);
+            },
+            onOpenTraveler: (travelerId) => {
+              saveWorld(worldRef.current);
+              setActiveTravelerId(travelerId);
+              setModalVersion((v) => v + 1);
             },
             onOpenStoryLog: (storyId) => {
               saveWorld(worldRef.current);
@@ -896,56 +963,315 @@ export default function App() {
 
   const handleRestDesertDay = () => advanceDayAndCheckFinale(false);
 
+  const deductDesertPool = (
+    w: WorldState,
+    key: DesertResourceKey,
+    amount: number
+  ) => {
+    if (amount <= 0) return;
+    if (!w.tentStorage) w.tentStorage = emptyDesertResources();
+    if (!w.desertResources) w.desertResources = emptyDesertResources();
+    const fromChest = Math.min(w.tentStorage[key], amount);
+    w.tentStorage[key] -= fromChest;
+    const rem = amount - fromChest;
+    if (rem > 0) {
+      w.desertResources[key] = Math.max(0, w.desertResources[key] - rem);
+    }
+  };
+
+  const getDesertPoolTotal = (w: WorldState, key: DesertResourceKey) =>
+    (w.tentStorage?.[key] ?? 0) + (w.desertResources?.[key] ?? 0);
+
   const handleBuildOrUpgradeDesertBuilding = (buildingId: string) =>
     mutateWorld((w) => {
       const b = (w.desertBuildings ?? []).find((item) => item.id === buildingId);
       if (!b) return;
+      if (b.constructing) {
+        setToast(
+          w,
+          `${b.name} is already under construction (${Math.ceil(b.buildTimeRemaining ?? 0)}s left).`,
+          2.6
+        );
+        return;
+      }
       if (b.built && b.level >= 10) {
         setToast(w, `${b.name} is already at max level (10)!`, 2.4);
         return;
       }
       const cost = getDesertBuildingUpgradeCost(b);
-      const totalScrap = w.bunkerSupplies.scrap + w.backpack.scrap;
-      const totalFuel = w.bunkerSupplies.fuel + w.backpack.fuel;
-      if (totalScrap < cost.scrap || totalFuel < cost.fuel || w.caps < cost.caps) {
+      if (
+        getDesertPoolTotal(w, 'stone') < cost.stone ||
+        getDesertPoolTotal(w, 'coal') < cost.coal ||
+        getDesertPoolTotal(w, 'iron') < cost.iron ||
+        getDesertPoolTotal(w, 'forgedTools') < cost.toolkits
+      ) {
         setToast(
           w,
-          `Need ${cost.scrap} Scrap, ${cost.fuel} Fuel & ${cost.caps} Caps.`,
-          3.0
+          `Need ${cost.stone} Stone, ${cost.coal} Coal${cost.iron > 0 ? `, ${cost.iron} Iron` : ''}${cost.toolkits > 0 ? `, ${cost.toolkits} Toolkit(s)` : ''}.`,
+          3.2
         );
         return;
       }
 
-      const deduct = (key: 'scrap' | 'fuel', amount: number) => {
-        const fromB = Math.min(w.bunkerSupplies[key], amount);
-        w.bunkerSupplies[key] -= fromB;
-        w.backpack[key] = Math.max(0, w.backpack[key] - (amount - fromB));
-      };
+      deductDesertPool(w, 'stone', cost.stone);
+      deductDesertPool(w, 'coal', cost.coal);
+      deductDesertPool(w, 'iron', cost.iron);
+      deductDesertPool(w, 'forgedTools', cost.toolkits);
 
-      deduct('scrap', cost.scrap);
-      deduct('fuel', cost.fuel);
-      w.caps -= cost.caps;
-
-      const wasBuilt = b.built;
-      b.built = true;
-      b.level = wasBuilt ? Math.min(10, b.level + 1) : 1;
-
-      let pop = 5;
-      for (const item of w.desertBuildings ?? []) {
-        if (item.built) {
-          pop += item.settlersAdded + Math.max(0, item.level - 1) * 2;
-        }
-      }
-      w.desertPopulation = pop;
+      b.constructing = true;
+      b.buildTimeTotal = cost.buildSeconds;
+      b.buildTimeRemaining = cost.buildSeconds;
+      b.buildTargetLevel = b.built ? Math.min(10, b.level + 1) : 1;
 
       sound.playBunkerDoor();
       setToast(
         w,
-        wasBuilt
-          ? `${b.name} upgraded to Lv.${b.level}! Pop: ${pop}`
-          : `${b.name} constructed! +${b.settlersAdded} Settlers`,
-        3.5
+        `Construction started on ${b.name}! Takes ${cost.buildSeconds}s (or sleep in Tent to advance).`,
+        3.8
       );
+    });
+
+  const handleRushDesertBuild = (buildingId: string) =>
+    mutateWorld((w) => {
+      const b = (w.desertBuildings ?? []).find((item) => item.id === buildingId);
+      if (!b || !b.constructing) return;
+      if (getDesertPoolTotal(w, 'forgedTools') < 1) {
+        setToast(w, 'Need 1 Forged Toolkit to rush construction.', 2.6);
+        return;
+      }
+      deductDesertPool(w, 'forgedTools', 1);
+      b.buildTimeRemaining = Math.max(0, (b.buildTimeRemaining ?? 0) - 15);
+      if (b.buildTimeRemaining <= 0) {
+        b.constructing = false;
+        b.buildTimeRemaining = 0;
+        b.built = true;
+        b.level = b.buildTargetLevel ?? Math.max(1, b.level + 1);
+        sound.playPickup(true);
+        setToast(
+          w,
+          `${b.name} Lv.${b.level} completed! Civilization ${getDesertCivilizationScore(w)}%`,
+          3.6
+        );
+      } else {
+        sound.playPickup(false);
+        setToast(
+          w,
+          `Sped up ${b.name}! ${Math.ceil(b.buildTimeRemaining)}s remaining.`,
+          2.8
+        );
+      }
+    });
+
+  const handleTransferTentResource = (
+    key: DesertResourceKey,
+    direction: 'TO_TENT' | 'TO_SATCHEL'
+  ) =>
+    mutateWorld((w) => {
+      if (!w.desertResources) w.desertResources = emptyDesertResources();
+      if (!w.tentStorage) w.tentStorage = emptyDesertResources();
+      if (direction === 'TO_TENT') {
+        if (w.desertResources[key] <= 0) return;
+        w.desertResources[key] -= 1;
+        w.tentStorage[key] += 1;
+        sound.playPickup(false);
+      } else {
+        if (w.tentStorage[key] <= 0) return;
+        const cap = getDesertSatchelCap(w.upgrades);
+        if (sumDesertResources(w.desertResources) >= cap) {
+          setToast(w, `Satchel is full (${cap}/${cap})!`, 2.4);
+          return;
+        }
+        w.tentStorage[key] -= 1;
+        w.desertResources[key] += 1;
+        sound.playPickup(false);
+      }
+    });
+
+  const handleStoreAllDesert = () =>
+    mutateWorld((w) => {
+      if (!w.desertResources) w.desertResources = emptyDesertResources();
+      if (!w.tentStorage) w.tentStorage = emptyDesertResources();
+      const keys: DesertResourceKey[] = [
+        'stone',
+        'coal',
+        'iron',
+        'forgedTools',
+        'food',
+        'water',
+      ];
+      for (const k of keys) {
+        w.tentStorage[k] += w.desertResources[k];
+        w.desertResources[k] = 0;
+      }
+      sound.playPickup(true);
+      setToast(w, 'Stored all carried desert materials into your Tent Chest!', 3.0);
+    });
+
+  const handleDesertUpgrade = (key: TentUpgradeKey) =>
+    mutateWorld((w) => {
+      const lvl =
+        key === 'tentStorageLevel'
+          ? w.tentStorageLevel ?? 0
+          : w.upgrades[key] ?? 0;
+      const maxLvl = key === 'packLevel' || key === 'tentStorageLevel' ? 8 : 6;
+      if (lvl >= maxLvl) {
+        setToast(w, 'This camp upgrade is already at max level!', 2.4);
+        return;
+      }
+      const cost = getTentUpgradeCost(lvl);
+      if (
+        getDesertPoolTotal(w, 'stone') < cost.stone ||
+        getDesertPoolTotal(w, 'coal') < cost.coal ||
+        getDesertPoolTotal(w, 'iron') < cost.iron
+      ) {
+        setToast(
+          w,
+          `Need ${cost.stone} Stone, ${cost.coal} Coal${cost.iron > 0 ? ` & ${cost.iron} Iron` : ''}.`,
+          3.0
+        );
+        return;
+      }
+      deductDesertPool(w, 'stone', cost.stone);
+      deductDesertPool(w, 'coal', cost.coal);
+      deductDesertPool(w, 'iron', cost.iron);
+      if (key === 'tentStorageLevel') {
+        w.tentStorageLevel = lvl + 1;
+        w.player.maxHp = 100 + w.tentStorageLevel * 10;
+        w.player.hp = Math.min(w.player.maxHp, w.player.hp + 10);
+      } else {
+        w.upgrades[key] = lvl + 1;
+      }
+      sound.playBunkerDoor();
+      setToast(w, `Camp upgrade raised to Lv.${lvl + 1}!`, 2.8);
+    });
+
+  const handleTentEatDrink = (kind: 'FOOD' | 'WATER') =>
+    mutateWorld((w) => {
+      const p = w.player;
+      const poolKey: DesertResourceKey = kind === 'FOOD' ? 'food' : 'water';
+      if (getDesertPoolTotal(w, poolKey) <= 0) {
+        setToast(w, `No ${kind === 'FOOD' ? 'Desert Rations' : 'Clean Water'} left!`, 2.5);
+        return;
+      }
+      deductDesertPool(w, poolKey, 1);
+      if (kind === 'FOOD') {
+        p.hunger = Math.min(100, p.hunger + 38);
+        p.hp = Math.min(p.maxHp, p.hp + 15);
+        setToast(w, `Ate Desert Rations! Hunger ${Math.round(p.hunger)}%`, 2.4);
+      } else {
+        p.stamina = Math.min(100, p.stamina + 40);
+        p.hp = Math.min(p.maxHp, p.hp + 18);
+        setToast(w, `Drank Clean Water! HP ${Math.ceil(p.hp)}/${p.maxHp}`, 2.4);
+      }
+      sound.playPickup(false);
+    });
+
+  const handleForgeToolTier = (nextTier: number) =>
+    mutateWorld((w) => {
+      const curTier = w.desertToolTier ?? 1;
+      if (curTier !== nextTier - 1) return;
+      const costMap: Record<number, {stone: number; coal: number; iron: number}> = {
+        2: {stone: 4, coal: 2, iron: 0},
+        3: {stone: 4, coal: 4, iron: 4},
+        4: {stone: 6, coal: 6, iron: 8},
+      };
+      const cost = costMap[nextTier];
+      if (!cost) return;
+      if (
+        getDesertPoolTotal(w, 'stone') < cost.stone ||
+        getDesertPoolTotal(w, 'coal') < cost.coal ||
+        getDesertPoolTotal(w, 'iron') < cost.iron
+      ) {
+        setToast(
+          w,
+          `Need ${cost.stone} Stone, ${cost.coal} Coal${cost.iron > 0 ? `, ${cost.iron} Iron` : ''} to forge Tier ${nextTier}.`,
+          3.0
+        );
+        return;
+      }
+      deductDesertPool(w, 'stone', cost.stone);
+      deductDesertPool(w, 'coal', cost.coal);
+      deductDesertPool(w, 'iron', cost.iron);
+      w.desertToolTier = nextTier;
+      w.desertSmithedCount = (w.desertSmithedCount ?? 0) + 1;
+      sound.playBunkerDoor();
+      setToast(
+        w,
+        `Forged ${getDesertToolName(nextTier)} (Tier ${nextTier})!`,
+        3.6
+      );
+    });
+
+  const handleCraftToolkit = () =>
+    mutateWorld((w) => {
+      if (
+        getDesertPoolTotal(w, 'stone') < 2 ||
+        getDesertPoolTotal(w, 'coal') < 2 ||
+        getDesertPoolTotal(w, 'iron') < 2
+      ) {
+        setToast(w, 'Need 2 Stone, 2 Coal & 2 Iron to craft a Toolkit.', 2.8);
+        return;
+      }
+      deductDesertPool(w, 'stone', 2);
+      deductDesertPool(w, 'coal', 2);
+      deductDesertPool(w, 'iron', 2);
+      if (!w.desertResources) w.desertResources = emptyDesertResources();
+      if (!w.tentStorage) w.tentStorage = emptyDesertResources();
+      const cap = getDesertSatchelCap(w.upgrades);
+      if (sumDesertResources(w.desertResources) < cap) {
+        w.desertResources.forgedTools += 1;
+      } else {
+        w.tentStorage.forgedTools += 1;
+      }
+      w.desertSmithedCount = (w.desertSmithedCount ?? 0) + 1;
+      sound.playPickup(true);
+      setToast(w, 'Forged +1 Construction Toolkit!', 2.8);
+    });
+
+  const handleCookDesertRations = () =>
+    mutateWorld((w) => {
+      if (
+        getDesertPoolTotal(w, 'coal') < 1 ||
+        getDesertPoolTotal(w, 'stone') < 1
+      ) {
+        setToast(w, 'Need 1 Coal & 1 Stone to cook Hearth Rations.', 2.6);
+        return;
+      }
+      deductDesertPool(w, 'coal', 1);
+      deductDesertPool(w, 'stone', 1);
+      if (!w.tentStorage) w.tentStorage = emptyDesertResources();
+      w.tentStorage.food += 2;
+      w.tentStorage.water += 2;
+      sound.playPickup(false);
+      setToast(w, 'Prepared +2 Desert Rations & +2 Clean Water in Tent Pantry!', 3.0);
+    });
+
+  const handleInviteTraveler = (travelerId: string) =>
+    mutateWorld((w) => {
+      const tr = (w.desertTravelers ?? []).find((t) => t.id === travelerId);
+      if (!tr || tr.talkedToday || tr.status === 'RESIDENT') return;
+      const chance = getDesertTravelerStayChance(w, tr);
+      tr.talkedToday = true;
+      if (Math.random() < chance) {
+        tr.status = 'RESIDENT';
+        const residents = (w.desertTravelers ?? []).filter(
+          (item) => item.status === 'RESIDENT'
+        ).length;
+        w.desertPopulation = residents;
+        sound.playSurvivorFound();
+        setToast(
+          w,
+          `${tr.name} (${tr.role}) agreed to stay and settle in your town!`,
+          4.2
+        );
+      } else {
+        tr.status = 'LEAVING';
+        setToast(
+          w,
+          `${tr.name} declined for now—build more town structures to raise Civilization (${getDesertCivilizationScore(w)}%)!`,
+          4.2
+        );
+      }
     });
 
   // Room & NPC actions inside Bunker
@@ -1279,6 +1605,26 @@ export default function App() {
   const handleUseBackpackItem = (kind: BackpackUseKind) =>
     mutateWorld((w) => {
       const p = w.player;
+      if (w.chapter === 2) {
+        const res = w.desertResources ?? emptyDesertResources();
+        w.desertResources = res;
+        if (kind === 'FOOD' && res.food > 0 && (p.hunger < 100 || p.hp < p.maxHp)) {
+          res.food -= 1;
+          p.hunger = Math.min(100, p.hunger + 38);
+          p.hp = Math.min(p.maxHp, p.hp + 15);
+          sound.playPickup(false);
+        } else if (
+          kind === 'WATER' &&
+          res.water > 0 &&
+          (p.hp < p.maxHp || p.stamina < 100)
+        ) {
+          res.water -= 1;
+          p.hp = Math.min(p.maxHp, p.hp + 18);
+          p.stamina = Math.min(100, p.stamina + 35);
+          sound.playPickup(false);
+        }
+        return;
+      }
       const suitMax = getSuitMaxCharge(w.upgrades);
       if (
         kind === 'FOOD' &&
@@ -1525,10 +1871,14 @@ export default function App() {
     });
 
   const canFieldMed =
-    (hud.hp < hud.maxHp &&
-      (hud.backpack.medkit > 0 || hud.backpack.food > 0)) ||
-    (hud.hunger < 65 && hud.backpack.food > 0) ||
-    (hud.radiation >= 15 && hud.backpack.radAway > 0);
+    hud.chapter === 2
+      ? ((hud.hp < hud.maxHp || hud.stamina < 80) &&
+          hud.desertResources.water > 0) ||
+        (hud.hunger < 75 && hud.desertResources.food > 0)
+      : (hud.hp < hud.maxHp &&
+          (hud.backpack.medkit > 0 || hud.backpack.food > 0)) ||
+        (hud.hunger < 65 && hud.backpack.food > 0) ||
+        (hud.radiation >= 15 && hud.backpack.radAway > 0);
 
   const buildTargetSite = worldRef.current.bunkers.find(
     (b) => b.id === activeBuildBunkerId
@@ -1603,11 +1953,13 @@ export default function App() {
 
               {showTouchControls && (
                 <TouchControls
+                  chapter={hud.chapter}
                   interactionLabel={hud.interaction?.label ?? null}
                   canFieldMed={canFieldMed && hud.scene === 'TOWN'}
                   canPowerBank={
-                    (hud.powerBankCharge > 0 && hud.suitCharge < hud.suitMaxCharge) ||
-                    hud.activeCharging?.target === 'POWER_BANK_TRANSFER'
+                    hud.chapter !== 2 &&
+                    ((hud.powerBankCharge > 0 && hud.suitCharge < hud.suitMaxCharge) ||
+                      hud.activeCharging?.target === 'POWER_BANK_TRANSFER')
                   }
                   showAttack={hud.scene === 'TOWN'}
                   equippedWeapon={hud.equippedWeapon}
@@ -1776,44 +2128,87 @@ export default function App() {
                 <div className="flex-1 custom-scroll p-3 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* Left: Status & Controls */}
                   <div className="space-y-3">
-                    <div className="bg-[#111315] border border-white/10 rounded-xl p-3 space-y-2">
-                      <p className="text-xs font-semibold text-amber-400">
-                        Expedition Status
-                      </p>
-                      <div className="grid grid-cols-2 gap-1.5 text-xs font-mono-tabular text-[#D6CFC2]">
-                        <span>Health: {hud.hp}/{hud.maxHp}</span>
-                        <span>Armor: {hud.armorShield}</span>
-                        <span>Hunger: {hud.hunger}%</span>
-                        <span>Stamina: {hud.stamina}%</span>
-                        <span>Radiation: {hud.radiation}%</span>
-                        <span>Suit: {hud.wearingSuit ? `${hud.suitCharge}/${hud.suitMaxCharge}` : 'OFF'}</span>
-                        <span>Bank: {hud.powerBankCharge}/{hud.powerBankMax}</span>
-                        <span>Cores: {(worldRef.current.bunkerSupplies.core ?? 0) + (worldRef.current.backpack.core ?? 0)}</span>
-                        <span>Travel: {hud.travelMeters >= 1000 ? `${(hud.travelMeters / 1000).toFixed(1)}km` : `${hud.travelMeters}m`}</span>
-                        <span>Saved: {hud.rescuedCount}/{hud.totalSurvivors}</span>
-                      </div>
-                    </div>
+                    {hud.chapter === 2 ? (
+                      <>
+                        <div className="bg-[#111315] border border-white/10 rounded-xl p-3 space-y-2">
+                          <p className="text-xs font-semibold text-amber-400">
+                            Desert Settlement Status
+                          </p>
+                          <div className="grid grid-cols-2 gap-1.5 text-xs font-mono-tabular text-[#D6CFC2]">
+                            <span>Health: {hud.hp}/{hud.maxHp}</span>
+                            <span>Phase: {hud.dayPhaseLabel}</span>
+                            <span>Hunger: {hud.hunger}%</span>
+                            <span>Stamina: {hud.stamina}%</span>
+                            <span>Tool: {hud.desertToolName}</span>
+                            <span>Civilization: {hud.civilizationScore}%</span>
+                            <span>Residents: {hud.desertPopulation}</span>
+                            <span>Town Buildings: {hud.desertBuiltCount}/{hud.desertTotalCount}</span>
+                            <span>Stone / Coal: {hud.desertResources.stone + hud.tentStorage.stone} / {hud.desertResources.coal + hud.tentStorage.coal}</span>
+                            <span>Iron / Tools: {hud.desertResources.iron + hud.tentStorage.iron} / {hud.desertResources.forgedTools + hud.tentStorage.forgedTools}</span>
+                          </div>
+                        </div>
 
-                    <div className="bg-[#111315] border border-white/10 rounded-xl p-3 space-y-1.5">
-                      <p className="text-xs font-semibold text-sky-300">
-                        Controls & Tips
-                      </p>
-                      <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] text-[#9CA3AF]">
-                        <span>Move: A / D or Arrows</span>
-                        <span>Run: Shift (drains stamina)</span>
-                        <span>Jump / Exit Ride: Space / W</span>
-                        <span>Drop Through Grate: S / ↓</span>
-                        <span>Attack / Fire: F / J</span>
-                        <span>Subway / Interact / Ride: E</span>
-                        <span>Suit On/Off (Bunker): V</span>
-                        <span>Power Bank Transfer: R</span>
-                        <span>Story Archive: L</span>
-                        <span>Swap Weapon / Bag: Q / B</span>
-                      </div>
-                      <p className="text-[11px] text-[#9CA3AF] pt-1 border-t border-white/10">
-                        Use Subway Ladders (E) or press S/↓ on grates to descend underground, harvest Villain Cores from defeated enemies for upgrades, and travel across built Bunkers.
-                      </p>
-                    </div>
+                        <div className="bg-[#111315] border border-white/10 rounded-xl p-3 space-y-1.5">
+                          <p className="text-xs font-semibold text-sky-300">
+                            Chapter 2 Controls & Tips
+                          </p>
+                          <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] text-[#9CA3AF]">
+                            <span>Move: A / D or Arrows</span>
+                            <span>Run: Shift (drains stamina)</span>
+                            <span>Jump: Space / W</span>
+                            <span>Dig Pit (Shovel): F / J / E</span>
+                            <span>Enter Tent / Forge: E</span>
+                            <span>Talk to Traveler: E</span>
+                            <span>Eat/Drink Quick: H</span>
+                            <span>Open Satchel: B / I</span>
+                          </div>
+                          <p className="text-[11px] text-[#9CA3AF] pt-1 border-t border-white/10">
+                            Walk left or right of your Tent to dig Stone, Coal, and Iron. Forge tools at the Anvil, build your town, invite wandering travelers, and sleep inside your Tent at night.
+                          </p>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="bg-[#111315] border border-white/10 rounded-xl p-3 space-y-2">
+                          <p className="text-xs font-semibold text-amber-400">
+                            Expedition Status
+                          </p>
+                          <div className="grid grid-cols-2 gap-1.5 text-xs font-mono-tabular text-[#D6CFC2]">
+                            <span>Health: {hud.hp}/{hud.maxHp}</span>
+                            <span>Armor: {hud.armorShield}</span>
+                            <span>Hunger: {hud.hunger}%</span>
+                            <span>Stamina: {hud.stamina}%</span>
+                            <span>Radiation: {hud.radiation}%</span>
+                            <span>Suit: {hud.wearingSuit ? `${hud.suitCharge}/${hud.suitMaxCharge}` : 'OFF'}</span>
+                            <span>Bank: {hud.powerBankCharge}/{hud.powerBankMax}</span>
+                            <span>Cores: {(worldRef.current.bunkerSupplies.core ?? 0) + (worldRef.current.backpack.core ?? 0)}</span>
+                            <span>Travel: {hud.travelMeters >= 1000 ? `${(hud.travelMeters / 1000).toFixed(1)}km` : `${hud.travelMeters}m`}</span>
+                            <span>Saved: {hud.rescuedCount}/{hud.totalSurvivors}</span>
+                          </div>
+                        </div>
+
+                        <div className="bg-[#111315] border border-white/10 rounded-xl p-3 space-y-1.5">
+                          <p className="text-xs font-semibold text-sky-300">
+                            Controls & Tips
+                          </p>
+                          <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] text-[#9CA3AF]">
+                            <span>Move: A / D or Arrows</span>
+                            <span>Run: Shift (drains stamina)</span>
+                            <span>Jump / Exit Ride: Space / W</span>
+                            <span>Drop Through Grate: S / ↓</span>
+                            <span>Attack / Fire: F / J</span>
+                            <span>Subway / Interact / Ride: E</span>
+                            <span>Suit On/Off (Bunker): V</span>
+                            <span>Power Bank Transfer: R</span>
+                            <span>Story Archive: L</span>
+                            <span>Swap Weapon / Bag: Q / B</span>
+                          </div>
+                          <p className="text-[11px] text-[#9CA3AF] pt-1 border-t border-white/10">
+                            Use Subway Ladders (E) or press S/↓ on grates to descend underground, harvest Villain Cores from defeated enemies for upgrades, and travel across built Bunkers.
+                          </p>
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   {/* Right: Pause Actions */}
@@ -1840,25 +2235,27 @@ export default function App() {
                       </span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (worldRef.current.scene === 'BUNKER_INTERIOR') {
-                          setModalVersion((v) => v + 1);
-                          setScreen('WARDROBE');
-                        } else {
-                          setToast(worldRef.current, 'Enter a Bunker to change suits at the 5 Suit Charging Stations.', 3.0);
-                        }
-                      }}
-                      className={`min-h-[40px] w-full rounded-xl border font-semibold text-xs flex items-center justify-center gap-2 transition ${
-                        hud.scene === 'BUNKER_INTERIOR'
-                          ? 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/35 text-amber-200'
-                          : 'bg-white/5 border-white/10 text-[#9CA3AF]'
-                      }`}
-                    >
-                      <Shirt className="w-4 h-4" />
-                      5 Suit Charging Stations (Garage)
-                    </button>
+                    {hud.chapter !== 2 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (worldRef.current.scene === 'BUNKER_INTERIOR') {
+                            setModalVersion((v) => v + 1);
+                            setScreen('WARDROBE');
+                          } else {
+                            setToast(worldRef.current, 'Enter a Bunker to change suits at the 5 Suit Charging Stations.', 3.0);
+                          }
+                        }}
+                        className={`min-h-[40px] w-full rounded-xl border font-semibold text-xs flex items-center justify-center gap-2 transition ${
+                          hud.scene === 'BUNKER_INTERIOR'
+                            ? 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/35 text-amber-200'
+                            : 'bg-white/5 border-white/10 text-[#9CA3AF]'
+                        }`}
+                      >
+                        <Shirt className="w-4 h-4" />
+                        5 Suit Charging Stations (Garage)
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -2010,16 +2407,18 @@ export default function App() {
               <div className="w-full max-w-md bg-[#181B1E] border border-white/15 rounded-2xl p-6 space-y-4 shadow-2xl">
                 <div>
                   <p className="text-xs font-mono-tabular font-semibold text-red-400">
-                    Expedition Lost
+                    {hud.chapter === 2 ? 'Desert Journey Ended' : 'Expedition Lost'}
                   </p>
                   <h2 className="font-display text-4xl font-bold text-[#F3EFE6] mt-0.5">
-                    Lost in the Ashfall
+                    {hud.chapter === 2 ? 'Overcome by the Dunes' : 'Lost in the Ashfall'}
                   </h2>
                 </div>
 
                 <p className="text-sm text-[#D6CFC2] leading-relaxed">
                   {worldRef.current.causeOfDeath ??
-                    'You fell before reaching the safety of the bunker.'}
+                    (hud.chapter === 2
+                      ? 'You collapsed in the desert before reaching your Tent.'
+                      : 'You fell before reaching the safety of the bunker.')}
                 </p>
 
                 <div className="grid grid-cols-3 gap-2 bg-[#111315] border border-white/10 rounded-xl p-3 text-center font-mono-tabular">
@@ -2027,18 +2426,37 @@ export default function App() {
                     <p className="text-[11px] text-[#9CA3AF]">Days</p>
                     <p className="text-lg font-bold text-[#F3EFE6]">{hud.day}</p>
                   </div>
-                  <div>
-                    <p className="text-[11px] text-[#9CA3AF]">Saved</p>
-                    <p className="text-lg font-bold text-emerald-400">
-                      {hud.rescuedCount}/{hud.totalSurvivors}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-[#9CA3AF]">Bunkers</p>
-                    <p className="text-lg font-bold text-amber-400">
-                      {hud.builtBunkersCount}/{hud.totalBunkersCount}
-                    </p>
-                  </div>
+                  {hud.chapter === 2 ? (
+                    <>
+                      <div>
+                        <p className="text-[11px] text-[#9CA3AF]">Civilized</p>
+                        <p className="text-lg font-bold text-amber-400">
+                          {hud.civilizationScore}%
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-[#9CA3AF]">Residents</p>
+                        <p className="text-lg font-bold text-emerald-400">
+                          {hud.desertPopulation}
+                        </p>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <p className="text-[11px] text-[#9CA3AF]">Saved</p>
+                        <p className="text-lg font-bold text-emerald-400">
+                          {hud.rescuedCount}/{hud.totalSurvivors}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-[#9CA3AF]">Bunkers</p>
+                        <p className="text-lg font-bold text-amber-400">
+                          {hud.builtBunkersCount}/{hud.totalBunkersCount}
+                        </p>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {deathBackupNotice && (
@@ -2171,10 +2589,55 @@ export default function App() {
           world={worldRef.current}
           focusBuildingId={focusDesertBuildingId}
           onBuildOrUpgrade={handleBuildOrUpgradeDesertBuilding}
+          onRushConstruction={handleRushDesertBuild}
           onRestDesertDay={handleRestDesertDay}
           onClose={() => setShowDesertCivModal(false)}
         />
       )}
+
+      {showTentModal && (
+        <TentModal
+          key={modalVersion}
+          world={worldRef.current}
+          onTransfer={handleTransferTentResource}
+          onStoreAll={handleStoreAllDesert}
+          onUpgrade={handleDesertUpgrade}
+          onEatDrink={handleTentEatDrink}
+          onSleep={() => {
+            setShowTentModal(false);
+            handleRestDesertDay();
+          }}
+          onClose={() => setShowTentModal(false)}
+        />
+      )}
+
+      {showSmithingModal && (
+        <SmithingModal
+          key={modalVersion}
+          world={worldRef.current}
+          onForgeToolTier={handleForgeToolTier}
+          onCraftToolkit={handleCraftToolkit}
+          onCookRations={handleCookDesertRations}
+          onRushConstruction={handleRushDesertBuild}
+          onClose={() => setShowSmithingModal(false)}
+        />
+      )}
+
+      {activeTravelerId && (() => {
+        const traveler = (worldRef.current.desertTravelers ?? []).find(
+          (t) => t.id === activeTravelerId
+        );
+        if (!traveler) return null;
+        return (
+          <TravelerModal
+            key={`${modalVersion}_${traveler.id}`}
+            world={worldRef.current}
+            traveler={traveler}
+            onInviteToStay={handleInviteTraveler}
+            onClose={() => setActiveTravelerId(null)}
+          />
+        );
+      })()}
 
       {showResetModal && (
         <ResetConfirmModal
