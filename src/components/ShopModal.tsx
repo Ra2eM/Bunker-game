@@ -131,41 +131,49 @@ const SHOP_STOCK: Record<ShopId, ShopListing[]> = {
     {
       kind: 'OUTFIT',
       outfitId: 'RUNNER_PARKA',
-      buyPrice: 70,
+      buyPrice: 45,
     },
   ],
   HARDWARE: [
-    {kind: 'WEAPON', weaponId: 'BASEBALL_BAT', buyPrice: 28},
-    {kind: 'WEAPON', weaponId: 'PISTOL', buyPrice: 44},
-    {kind: 'AMMO', name: 'Ammo Box (+8 Rounds)', amount: 8, buyPrice: 14, rarity: 'UNCOMMON'},
+    {kind: 'WEAPON', weaponId: 'BASEBALL_BAT', buyPrice: 20},
+    {kind: 'WEAPON', weaponId: 'PISTOL', buyPrice: 30},
+    {kind: 'AMMO', name: 'Ammo Box (+10 Rounds)', amount: 10, buyPrice: 12, rarity: 'UNCOMMON'},
     {
       kind: 'SUPPLY',
       supplyKind: 'ARMOR_PLATE',
       name: 'Ceramic Armor Plate (+45 Shield)',
       amount: 1,
-      buyPrice: 18,
+      buyPrice: 15,
       rarity: 'UNCOMMON',
     },
-    {kind: 'WEAPON', weaponId: 'MACHETE', buyPrice: 60},
-    {kind: 'WEAPON', weaponId: 'SHOTGUN', buyPrice: 82},
-    {kind: 'WEAPON', weaponId: 'RIFLE', buyPrice: 120},
-    {kind: 'OUTFIT', outfitId: 'RIOT_ARMOR', buyPrice: 80},
-    {kind: 'OUTFIT', outfitId: 'EXO_SUIT', buyPrice: 145},
+    {kind: 'WEAPON', weaponId: 'MACHETE', buyPrice: 40},
+    {kind: 'WEAPON', weaponId: 'SHOTGUN', buyPrice: 55},
+    {kind: 'WEAPON', weaponId: 'RIFLE', buyPrice: 80},
+    {kind: 'OUTFIT', outfitId: 'RIOT_ARMOR', buyPrice: 55},
+    {kind: 'OUTFIT', outfitId: 'EXO_SUIT', buyPrice: 90},
     {
       kind: 'SUPPLY',
       supplyKind: 'SCRAP',
-      name: 'Bunker Steel Bundle (x4)',
-      amount: 4,
-      buyPrice: 24,
+      name: 'Bunker Steel Bundle (x5)',
+      amount: 5,
+      buyPrice: 20,
       rarity: 'UNCOMMON',
     },
     {
       kind: 'SUPPLY',
       supplyKind: 'FUEL',
-      name: 'Generator Fuel Drum (x3)',
-      amount: 3,
-      buyPrice: 22,
+      name: 'Generator Fuel Drum (x4)',
+      amount: 4,
+      buyPrice: 18,
       rarity: 'UNCOMMON',
+    },
+    {
+      kind: 'SUPPLY',
+      supplyKind: 'CORE',
+      name: 'Salvaged Villain Core (x2)',
+      amount: 2,
+      buyPrice: 22,
+      rarity: 'RARE',
     },
   ],
 };
@@ -259,9 +267,14 @@ export function ShopModal({
         {/* Body */}
         <div className="flex-1 custom-scroll p-3 sm:p-5 space-y-4">
           <div>
-            <p className="text-xs font-semibold text-[#9CA3AF] mb-2">
-              Shop Inventory
-            </p>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <p className="text-xs font-semibold text-[#9CA3AF]">
+                Shop Inventory
+              </p>
+              <span className="text-[10px] font-mono-tabular px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
+                Fresh Stock · Always Restocked
+              </span>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {stock.map((item, idx) => {
                 let title = '';

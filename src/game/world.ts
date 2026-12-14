@@ -1,6 +1,8 @@
+import { OUTFITS } from './items';
 import {
   BunkerSite,
   ChargeStation,
+  DesertBuilding,
   Hazard,
   LootContainer,
   MapStructure,
@@ -129,9 +131,50 @@ export function getPowerBankMax(upgrades: Upgrades): number {
 
 export function getUpgradeCost(level: number): {scrap: number; fuel: number; core: number} {
   return {
-    scrap: Math.max(1, 2 + Math.floor(level * 0.25)),
-    fuel: Math.max(0, Math.floor(level * 0.12)),
-    core: Math.max(1, 1 + Math.floor(level * 0.1)),
+    scrap: Math.max(1, 1 + Math.floor(level * 0.1)),
+    fuel: Math.max(0, Math.floor(level * 0.05)),
+    core: Math.max(1, 1 + Math.floor(level * 0.04)),
+  };
+}
+
+export function getChapter1Status(world: WorldState) {
+  const builtBunkers = world.bunkers.filter((b) => b.built).length;
+  const survivorsSaved = world.survivors.filter((s) => s.status === 'IN_BUNKER').length;
+  const totalSurvivors = world.survivors.length;
+  const suitsUnlocked = world.player.ownedOutfits.length;
+  const upgradeValues = [
+    world.upgrades.bootsLevel ?? 0,
+    world.upgrades.maskLevel ?? 0,
+    world.upgrades.packLevel ?? 0,
+    world.upgrades.crowbarLevel ?? 0,
+    world.upgrades.powerBankLevel ?? 0,
+    world.upgrades.suitCapLevel ?? 0,
+    world.upgrades.hullArmorLevel ?? 0,
+    world.upgrades.solarGridLevel ?? 0,
+    world.upgrades.hydroponicsLevel ?? 0,
+    world.upgrades.scavengerRadarLevel ?? 0,
+  ];
+  const minUpgradeLevel = Math.min(...upgradeValues);
+
+  const dayOk = world.day >= 50;
+  const bunkersOk = builtBunkers >= 2;
+  const survivorsOk = survivorsSaved >= totalSurvivors;
+  const suitsOk = suitsUnlocked >= 5;
+  const upgradesOk = minUpgradeLevel >= 25;
+
+  return {
+    day: world.day,
+    dayOk,
+    builtBunkers,
+    bunkersOk,
+    survivorsSaved,
+    totalSurvivors,
+    survivorsOk,
+    suitsUnlocked,
+    suitsOk,
+    minUpgradeLevel,
+    upgradesOk,
+    canFinish: dayOk && bunkersOk && survivorsOk && suitsOk && upgradesOk,
   };
 }
 
@@ -216,7 +259,7 @@ export function createInitialBunkers(): BunkerSite[] {
       district: 'Shattered Main Street',
       x: 2820,
       built: false,
-      cost: {scrap: 14, fuel: 8, food: 4, water: 4},
+      cost: {scrap: 8, fuel: 4, food: 2, water: 2},
     },
     {
       id: 'bunker_06',
@@ -224,7 +267,7 @@ export function createInitialBunkers(): BunkerSite[] {
       district: 'St. Jude Clinic & Overpass',
       x: 5030,
       built: false,
-      cost: {scrap: 20, fuel: 12, food: 6, water: 6},
+      cost: {scrap: 12, fuel: 6, food: 3, water: 3},
     },
     {
       id: 'bunker_07',
@@ -232,7 +275,7 @@ export function createInitialBunkers(): BunkerSite[] {
       district: 'Crater Rail Yard',
       x: 6820,
       built: false,
-      cost: {scrap: 24, fuel: 14, food: 7, water: 7},
+      cost: {scrap: 16, fuel: 8, food: 4, water: 4},
     },
     {
       id: 'bunker_08',
@@ -240,7 +283,7 @@ export function createInitialBunkers(): BunkerSite[] {
       district: 'Flooded Tollway',
       x: 9180,
       built: false,
-      cost: {scrap: 28, fuel: 16, food: 8, water: 8},
+      cost: {scrap: 20, fuel: 10, food: 5, water: 5},
     },
     {
       id: 'bunker_09',
@@ -248,7 +291,7 @@ export function createInitialBunkers(): BunkerSite[] {
       district: 'Beacon Dam Crossing',
       x: 13200,
       built: false,
-      cost: {scrap: 32, fuel: 18, food: 9, water: 9},
+      cost: {scrap: 24, fuel: 12, food: 6, water: 6},
     },
   ];
 }
@@ -1685,9 +1728,450 @@ export function createInitialSurvivors(): Survivor[] {
   }));
 }
 
+export function createDesertBuildings(): DesertBuilding[] {
+  return [
+    {
+      id: 'db_outpost',
+      kind: 'OUTPOST_CAMP',
+      name: 'Solar Nomad Camp',
+      desc: 'Starter desert headquarters with shaded tents, workbench & water cistern.',
+      x: 340,
+      built: true,
+      level: 1,
+      scrapCost: 0,
+      fuelCost: 0,
+      capsCost: 0,
+      dailyCaps: 10,
+      dailyFood: 1,
+      dailyWater: 1,
+      settlersAdded: 5,
+    },
+    {
+      id: 'db_condenser',
+      kind: 'WATER_CONDENSER',
+      name: 'Moisture Condenser',
+      desc: 'Extracts clean drinking water from desert night air (+3 Water/day).',
+      x: 760,
+      built: false,
+      level: 0,
+      scrapCost: 4,
+      fuelCost: 2,
+      capsCost: 20,
+      dailyWater: 3,
+      settlersAdded: 4,
+    },
+    {
+      id: 'db_solar',
+      kind: 'SOLAR_ARRAY',
+      name: 'Mirage Solar Grid',
+      desc: 'Powers the desert settlement and charges suits & rovers (+20 Caps/day).',
+      x: 1180,
+      built: false,
+      level: 0,
+      scrapCost: 5,
+      fuelCost: 2,
+      capsCost: 25,
+      dailyCaps: 20,
+      settlersAdded: 3,
+    },
+    {
+      id: 'db_farm',
+      kind: 'DESERT_FARM',
+      name: 'Oasis Hydro-Farm',
+      desc: 'Shaded greenhouse domes growing figs, grains & greens (+4 Food/day).',
+      x: 1640,
+      built: false,
+      level: 0,
+      scrapCost: 6,
+      fuelCost: 3,
+      capsCost: 30,
+      dailyFood: 4,
+      settlersAdded: 6,
+    },
+    {
+      id: 'db_workshop',
+      kind: 'WORKSHOP',
+      name: 'Sandforge Workshop',
+      desc: 'Recycles dune salvage into refined scrap & parts (+4 Scrap/day).',
+      x: 2120,
+      built: false,
+      level: 0,
+      scrapCost: 8,
+      fuelCost: 4,
+      capsCost: 40,
+      dailyScrap: 4,
+      settlersAdded: 5,
+    },
+    {
+      id: 'db_bazaar',
+      kind: 'BAZAAR',
+      name: 'Sunstone Bazaar',
+      desc: 'Caravan trading hub attracting merchants from across the dunes (+45 Caps/day).',
+      x: 2640,
+      built: false,
+      level: 0,
+      scrapCost: 9,
+      fuelCost: 4,
+      capsCost: 45,
+      dailyCaps: 45,
+      settlersAdded: 8,
+    },
+    {
+      id: 'db_clinic',
+      kind: 'CLINIC',
+      name: 'Oasis Med-Clinic',
+      desc: 'Cool sandstone infirmary keeping settlers healthy (+2 Food, +2 Water/day).',
+      x: 3160,
+      built: false,
+      level: 0,
+      scrapCost: 10,
+      fuelCost: 5,
+      capsCost: 50,
+      dailyFood: 2,
+      dailyWater: 2,
+      settlersAdded: 6,
+    },
+    {
+      id: 'db_tower',
+      kind: 'WATCHTOWER',
+      name: 'Dune Watchtower',
+      desc: 'High sandstone beacon guiding lost desert caravans (+3 Scrap/day).',
+      x: 3680,
+      built: false,
+      level: 0,
+      scrapCost: 11,
+      fuelCost: 5,
+      capsCost: 55,
+      dailyScrap: 3,
+      settlersAdded: 5,
+    },
+    {
+      id: 'db_school',
+      kind: 'SCHOOL',
+      name: 'Horizon Academy',
+      desc: 'Teaches desert engineering & agriculture to a new generation (+35 Caps/day).',
+      x: 4220,
+      built: false,
+      level: 0,
+      scrapCost: 14,
+      fuelCost: 6,
+      capsCost: 70,
+      dailyCaps: 35,
+      settlersAdded: 10,
+    },
+    {
+      id: 'db_citadel',
+      kind: 'CITADEL_HALL',
+      name: 'New Horizon Citadel',
+      desc: 'Monumental solar-powered capitol of your new desert civilization!',
+      x: 4820,
+      built: false,
+      level: 0,
+      scrapCost: 20,
+      fuelCost: 10,
+      capsCost: 120,
+      dailyCaps: 80,
+      dailyFood: 4,
+      dailyWater: 4,
+      dailyScrap: 4,
+      settlersAdded: 20,
+    },
+  ];
+}
+
+export function createChapter2World(prevWorld?: WorldState): WorldState {
+  const base = createInitialWorld();
+  const desertBuildings = createDesertBuildings();
+  const desertWidth = 6400;
+
+  const ownedOutfits = prevWorld?.player.ownedOutfits?.length
+    ? [...prevWorld.player.ownedOutfits]
+    : ['SCAVENGER_COAT', 'HAZMAT_SUIT', 'RIOT_ARMOR', 'RUNNER_PARKA', 'EXO_SUIT'] as WorldState['player']['ownedOutfits'];
+  const ownedWeapons = prevWorld?.player.ownedWeapons?.length
+    ? [...prevWorld.player.ownedWeapons]
+    : ['CROWBAR', 'PISTOL', 'SHOTGUN'] as WorldState['player']['ownedWeapons'];
+  const upgrades: Upgrades = prevWorld?.upgrades
+    ? {...prevWorld.upgrades}
+    : {
+        bootsLevel: 25,
+        maskLevel: 25,
+        packLevel: 25,
+        crowbarLevel: 25,
+        powerBankLevel: 25,
+        suitCapLevel: 25,
+        hullArmorLevel: 25,
+        solarGridLevel: 25,
+        hydroponicsLevel: 25,
+        scavengerRadarLevel: 25,
+      };
+
+  const desertPlatforms: Platform[] = [
+    {id: 'dg1', x: -120, y: GROUND_Y, w: desertWidth + 240, h: 80, kind: 'GROUND'},
+    {id: 'dwall_l', x: -120, y: -120, w: 80, h: 720, kind: 'CONCRETE'},
+    {id: 'dwall_r', x: desertWidth, y: -120, w: 120, h: 720, kind: 'CONCRETE'},
+    {id: 'dp1', x: 540, y: 370, w: 150, h: 16, kind: 'ONE_WAY'},
+    {id: 'dp2', x: 1020, y: 335, w: 180, h: 16, kind: 'ONE_WAY'},
+    {id: 'dp3', x: 1520, y: 350, w: 160, h: 16, kind: 'ONE_WAY'},
+    {id: 'dp4', x: 2420, y: 345, w: 180, h: 16, kind: 'ONE_WAY'},
+    {id: 'dp5', x: 3540, y: 310, w: 190, h: 16, kind: 'ONE_WAY'},
+    {id: 'dp6', x: 4600, y: 330, w: 220, h: 16, kind: 'ONE_WAY'},
+  ];
+
+  const desertStations: ChargeStation[] = [
+    {
+      id: 'dcs_1',
+      name: 'Nomad Solar Spire',
+      district: 'Sunstone Flats',
+      x: 490,
+      y: GROUND_Y,
+      online: true,
+    },
+    {
+      id: 'dcs_2',
+      name: 'Bazaar Solar Tower',
+      district: 'Oasis Basin',
+      x: 2420,
+      y: GROUND_Y,
+      online: true,
+    },
+    {
+      id: 'dcs_3',
+      name: 'Citadel Array',
+      district: 'New Horizon Mesa',
+      x: 4540,
+      y: GROUND_Y,
+      online: true,
+    },
+  ];
+
+  const desertVehicles: TransportVehicle[] = [
+    {
+      id: 'dveh_1',
+      name: 'Dune Solar Buggy',
+      kind: 'E_BUGGY',
+      x: 610,
+      y: GROUND_Y - 34,
+      vx: 0,
+      vy: 0,
+      w: 58,
+      h: 34,
+      facing: 1,
+      onGround: true,
+      battery: 100,
+      maxBattery: 100,
+      speedMult: 1.8,
+      radShieldBonus: 0.4,
+      color: '#F59E0B',
+    },
+    {
+      id: 'dveh_2',
+      name: 'Sand Solar Van',
+      kind: 'SOLAR_VAN',
+      x: 2280,
+      y: GROUND_Y - 42,
+      vx: 0,
+      vy: 0,
+      w: 78,
+      h: 42,
+      facing: 1,
+      onGround: true,
+      battery: 120,
+      maxBattery: 120,
+      speedMult: 1.9,
+      radShieldBonus: 0.65,
+      color: '#10B981',
+    },
+  ];
+
+  const desertContainers: LootContainer[] = [
+    {
+      id: 'dlc_1',
+      x: 620,
+      y: 370,
+      kind: 'TOOL_CHEST',
+      rarity: 'UNCOMMON',
+      searched: false,
+      rewardSupply: 'SCRAP',
+      rewardAmount: 5,
+      rewardCaps: 25,
+    },
+    {
+      id: 'dlc_2',
+      x: 1110,
+      y: 335,
+      kind: 'SAFE',
+      rarity: 'RARE',
+      searched: false,
+      rewardSupply: 'FUEL',
+      rewardAmount: 4,
+      rewardCaps: 35,
+    },
+    {
+      id: 'dlc_3',
+      x: 1600,
+      y: 350,
+      kind: 'FRIDGE',
+      rarity: 'UNCOMMON',
+      searched: false,
+      rewardSupply: 'WATER',
+      rewardAmount: 4,
+      rewardCaps: 20,
+    },
+    {
+      id: 'dlc_4',
+      x: 2510,
+      y: 345,
+      kind: 'SAFE',
+      rarity: 'EPIC',
+      searched: false,
+      rewardSupply: 'SCRAP',
+      rewardAmount: 8,
+      rewardCaps: 50,
+    },
+    {
+      id: 'dlc_5',
+      x: 3630,
+      y: 310,
+      kind: 'TOOL_CHEST',
+      rarity: 'RARE',
+      searched: false,
+      rewardSupply: 'FUEL',
+      rewardAmount: 5,
+      rewardCaps: 40,
+    },
+    {
+      id: 'dlc_6',
+      x: 4700,
+      y: 330,
+      kind: 'SAFE',
+      rarity: 'EPIC',
+      searched: false,
+      rewardSupply: 'SCRAP',
+      rewardAmount: 10,
+      rewardCaps: 60,
+    },
+  ];
+
+  const desertSupplies: SupplyNode[] = [
+    {id: 'ds_1', x: 920, y: GROUND_Y - 24, kind: 'SCRAP', amount: 4, rarity: 'COMMON', collected: false, bobOffset: 0},
+    {id: 'ds_2', x: 1420, y: GROUND_Y - 24, kind: 'FUEL', amount: 3, rarity: 'UNCOMMON', collected: false, bobOffset: 1},
+    {id: 'ds_3', x: 1940, y: GROUND_Y - 24, kind: 'SCRAP', amount: 5, rarity: 'UNCOMMON', collected: false, bobOffset: 2},
+    {id: 'ds_4', x: 2920, y: GROUND_Y - 24, kind: 'WATER', amount: 4, rarity: 'RARE', collected: false, bobOffset: 3},
+    {id: 'ds_5', x: 3420, y: GROUND_Y - 24, kind: 'SCRAP', amount: 6, rarity: 'RARE', collected: false, bobOffset: 4},
+    {id: 'ds_6', x: 4020, y: GROUND_Y - 24, kind: 'FUEL', amount: 4, rarity: 'RARE', collected: false, bobOffset: 5},
+    {id: 'ds_7', x: 5180, y: GROUND_Y - 24, kind: 'SCRAP', amount: 8, rarity: 'EPIC', collected: false, bobOffset: 6},
+  ];
+
+  const desertBunkers: BunkerSite[] = [
+    {
+      id: 'bunker_ch2',
+      name: 'Nomad Solar Outpost',
+      district: 'Sunstone Desert',
+      x: 200,
+      built: true,
+      cost: {scrap: 0, fuel: 0, food: 0, water: 0},
+    },
+  ];
+
+  const settledSurvivors = createInitialSurvivors().map((s) => ({
+    ...s,
+    status: 'IN_BUNKER' as const,
+    homeBunkerId: 'bunker_ch2',
+    health: 100,
+    hunger: 100,
+    thirst: 100,
+    radiation: 0,
+  }));
+
+  const suitMax = getSuitMaxCharge(upgrades);
+  const bankMax = getPowerBankMax(upgrades);
+
+  return {
+    ...base,
+    chapter: 2,
+    day: 1,
+    dayTimeLeft: DAY_DURATION,
+    stormActive: false,
+    worldWidth: desertWidth,
+    bunkerX: 200,
+    bunkerY: GROUND_Y,
+    scene: 'TOWN',
+    activeBunkerId: 'bunker_ch2',
+    returnTownX: 245,
+    returnTownY: GROUND_Y - 42,
+    bunkers: desertBunkers,
+    shops: [
+      {
+        id: 'GROCER',
+        name: 'Oasis Market',
+        subtitle: 'Desert Rations & Clean Water',
+        keeperName: 'Old Sal',
+        keeperRole: 'Caravan Trader',
+        townX: 920,
+        accentColor: '#F59E0B',
+      },
+      {
+        id: 'HARDWARE',
+        name: 'Dune Forge',
+        subtitle: 'Building Steel, Fuel & Gear',
+        keeperName: 'Rocco',
+        keeperRole: 'Desert Builder',
+        townX: 1920,
+        accentColor: '#38BDF8',
+      },
+    ],
+    chargeStations: desertStations,
+    vehicles: desertVehicles,
+    structures: [],
+    platforms: desertPlatforms,
+    props: [],
+    containers: desertContainers,
+    supplies: desertSupplies,
+    hazards: [],
+    survivors: settledSurvivors,
+    desertBuildings,
+    desertPopulation: 5,
+    caps: Math.max(85, prevWorld?.caps ?? 85),
+    upgrades,
+    bunkerSupplies: {
+      ...emptySupplies(),
+      food: 12,
+      water: 12,
+      medkit: 4,
+      radAway: 4,
+      fuel: 12,
+      scrap: 16,
+      core: 6,
+    },
+    player: {
+      ...base.player,
+      x: 245,
+      y: GROUND_Y - 42,
+      equippedOutfit: prevWorld?.player.equippedOutfit ?? 'EXO_SUIT',
+      ownedOutfits,
+      equippedWeapon: prevWorld?.player.equippedWeapon ?? 'PISTOL',
+      ownedWeapons,
+      suitMaxCharge: suitMax,
+      suitCharge: suitMax,
+      powerBankMax: bankMax,
+      powerBankCharge: bankMax,
+      radiation: 0,
+      hp: 100 + OUTFITS[prevWorld?.player.equippedOutfit ?? 'EXO_SUIT'].maxHpBonus,
+      maxHp: 100 + OUTFITS[prevWorld?.player.equippedOutfit ?? 'EXO_SUIT'].maxHpBonus,
+      ammo: Math.max(18, prevWorld?.player.ammo ?? 18),
+    },
+    lastMessage:
+      'Chapter 2: The Sunstone Desert! Walk east to build your own Desert Civilization or press Build Civilization.',
+    lastMessageTimer: 7.0,
+    cameraX: 0,
+    cameraY: 0,
+  };
+}
+
 export function createInitialWorld(): WorldState {
   return {
     day: 1,
+    chapter: 1,
     dayTimeLeft: DAY_DURATION,
     dayDuration: DAY_DURATION,
     stormActive: false,
@@ -1706,6 +2190,8 @@ export function createInitialWorld(): WorldState {
     vehicles: createVehicles(),
     structures: createMapStructures(),
     storyLogs: createStoryLogs(),
+    desertBuildings: createDesertBuildings(),
+    desertPopulation: 5,
     activeCharging: null,
     interior: {
       bunkerRoom: 'HALL',
@@ -1723,7 +2209,7 @@ export function createInitialWorld(): WorldState {
       keeperSpeechTimer: 0,
     },
     crisis: null,
-    caps: 22,
+    caps: 45,
     player: {
       x: 235,
       y: GROUND_Y - 42,
@@ -1738,7 +2224,7 @@ export function createInitialWorld(): WorldState {
       jumpsLeft: 1,
       hp: 100,
       maxHp: 100,
-      hunger: 92,
+      hunger: 95,
       stamina: 100,
       radiation: 0,
       suitCharge: 100,
@@ -1749,7 +2235,7 @@ export function createInitialWorld(): WorldState {
       radPillsTimer: 0,
       filterMaskTimer: 0,
       ridingVehicleId: null,
-      ammo: 6,
+      ammo: 10,
       equippedWeapon: 'CROWBAR',
       ownedWeapons: ['CROWBAR'],
       equippedOutfit: 'HAZMAT_SUIT',
@@ -1777,13 +2263,13 @@ export function createInitialWorld(): WorldState {
     projectiles: [],
     survivors: createInitialSurvivors(),
     bunkerSupplies: {
-      food: 5,
-      water: 5,
-      medkit: 2,
-      radAway: 2,
-      fuel: 4,
-      scrap: 4,
-      core: 0,
+      food: 8,
+      water: 8,
+      medkit: 3,
+      radAway: 3,
+      fuel: 8,
+      scrap: 10,
+      core: 4,
       armorPlate: 1,
       radPills: 1,
       filterMask: 0,
@@ -1799,12 +2285,16 @@ export function createInitialWorld(): WorldState {
       crowbarLevel: 0,
       powerBankLevel: 0,
       suitCapLevel: 0,
+      hullArmorLevel: 0,
+      solarGridLevel: 0,
+      hydroponicsLevel: 0,
+      scavengerRadarLevel: 0,
     },
     particles: [],
     floatingTexts: [],
     lastMessage:
-      'Day Zero: Welcome to Shelter 04! Hunt enemies for Villain Cores to upgrade gear, use [E] on Subway Hatches, and explore 14km east!',
-    lastMessageTimer: 6.5,
+      'Day Zero: Welcome to Shelter 04! Build 2 bunkers, rescue all 12 survivors, unlock 5 suits & upgrade all to Lv.25 before Day 50!',
+    lastMessageTimer: 7.0,
     cameraX: 0,
     cameraY: 0,
     shakeTimer: 0,
@@ -1817,6 +2307,13 @@ export function createInitialWorld(): WorldState {
 }
 
 export function ensureWorldDefaults(world: WorldState): WorldState {
+  world.chapter = world.chapter ?? 1;
+  if (!world.desertBuildings) world.desertBuildings = createDesertBuildings();
+  if (world.desertPopulation === undefined) {
+    world.desertPopulation = world.desertBuildings
+      .filter((b) => b.built)
+      .reduce((sum, b) => sum + b.settlersAdded, 0);
+  }
   if (!world.chargeStations) world.chargeStations = createChargeStations();
   if (!world.vehicles) world.vehicles = createVehicles();
   if (!world.structures) world.structures = createMapStructures();
@@ -1825,6 +2322,10 @@ export function ensureWorldDefaults(world: WorldState): WorldState {
 
   world.upgrades.powerBankLevel = world.upgrades.powerBankLevel ?? 0;
   world.upgrades.suitCapLevel = world.upgrades.suitCapLevel ?? 0;
+  world.upgrades.hullArmorLevel = world.upgrades.hullArmorLevel ?? 0;
+  world.upgrades.solarGridLevel = world.upgrades.solarGridLevel ?? 0;
+  world.upgrades.hydroponicsLevel = world.upgrades.hydroponicsLevel ?? 0;
+  world.upgrades.scavengerRadarLevel = world.upgrades.scavengerRadarLevel ?? 0;
 
   world.player.suitMaxCharge = getSuitMaxCharge(world.upgrades);
   world.player.powerBankMax = getPowerBankMax(world.upgrades);

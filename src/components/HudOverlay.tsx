@@ -5,6 +5,7 @@ import {
   Backpack,
   BatteryCharging,
   BookOpen,
+  Building2,
   Car,
   Coins,
   Crosshair,
@@ -17,6 +18,7 @@ import {
   Radiation,
   Shield,
   Shirt,
+  Sun,
   Users,
   Utensils,
   Volume2,
@@ -35,6 +37,7 @@ interface HudOverlayProps {
   onToggleFullscreen: () => void;
   onOpenBackpack: () => void;
   onOpenStory: () => void;
+  onOpenDesertCiv?: () => void;
   onCycleWeapon: () => void;
   onTogglePowerBank: () => void;
   onTriggerInteraction: () => void;
@@ -57,6 +60,7 @@ export function HudOverlay({
   onToggleFullscreen,
   onOpenBackpack,
   onOpenStory,
+  onOpenDesertCiv,
   onCycleWeapon,
   onTogglePowerBank,
   onTriggerInteraction,
@@ -223,25 +227,45 @@ export function HudOverlay({
 
           {/* Center Compact Day/Saved Chip (Large screens only) */}
           <div className="hidden lg:flex items-center gap-2 bg-[#111315]/82 backdrop-blur-md border border-white/10 rounded-xl px-3 py-1.5 text-xs text-[#9CA3AF] shadow-lg shrink-0">
+            <span className="font-mono-tabular font-bold text-amber-300">
+              Ch.{hud.chapter}
+            </span>
+            <span aria-hidden="true">·</span>
             <span className="font-mono-tabular font-semibold text-[#E2DDD5]">
               Day {hud.day}
             </span>
             <span aria-hidden="true">·</span>
             <span className="font-mono-tabular">
-              {hud.stormActive ? (
+              {hud.chapter === 2 ? (
+                <span className="text-amber-300 font-semibold">DESERT</span>
+              ) : hud.stormActive ? (
                 <span className="text-amber-400 font-bold">STORM</span>
               ) : (
                 formatClock(hud.dayTimeLeft)
               )}
             </span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono-tabular text-emerald-400 font-semibold">
-              Saved {hud.rescuedCount}/{hud.totalSurvivors}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono-tabular text-sky-300">
-              Bunkers {hud.builtBunkersCount}/{hud.totalBunkersCount}
-            </span>
+            {hud.chapter === 2 ? (
+              <>
+                <span className="font-mono-tabular text-emerald-400 font-semibold">
+                  Pop {hud.desertPopulation}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-tabular text-sky-300">
+                  Built {hud.desertBuiltCount}/{hud.desertTotalCount}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="font-mono-tabular text-emerald-400 font-semibold">
+                  Saved {hud.rescuedCount}/{hud.totalSurvivors}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-tabular text-sky-300">
+                  Bunkers {hud.builtBunkersCount}/{hud.totalBunkersCount}
+                </span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <span className="font-mono-tabular text-amber-300">
               {hud.travelMeters >= 1000
@@ -253,6 +277,17 @@ export function HudOverlay({
           {/* Top-Right: Logs + Bag + System (Row 1) | Weapon + Caps + Day Chip (Row 2) */}
           <div className="flex flex-col items-end gap-1 shrink-0">
             <div className="flex items-center gap-1 sm:gap-1.5">
+              {hud.chapter === 2 && onOpenDesertCiv && (
+                <button
+                  type="button"
+                  onClick={onOpenDesertCiv}
+                  title="Build Desert Civilization"
+                  className="pointer-events-auto min-h-[32px] sm:min-h-[34px] px-2.5 py-0.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-mono-tabular text-[11px] sm:text-xs font-bold flex items-center gap-1.5 active:scale-95 transition whitespace-nowrap shadow-lg"
+                >
+                  <Building2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Build ({hud.desertBuiltCount}/{hud.desertTotalCount})</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onOpenStory}
@@ -454,7 +489,14 @@ export function HudOverlay({
         {/* Compass / Location Pill */}
         {hud.scene === 'TOWN' ? (
           <div className="flex items-center gap-1.5 bg-[#111315]/82 backdrop-blur-sm border border-white/10 rounded-lg px-2.5 py-1 text-[10px] sm:text-[11px] font-mono-tabular text-[#D6CFC2] shadow truncate max-w-full">
-            {hud.followingCount > 0 ? (
+            {hud.chapter === 2 ? (
+              <span className="flex items-center gap-1 text-amber-300 truncate">
+                <Sun className="w-3 h-3 shrink-0" />
+                <span>
+                  Ch.2 Desert · Pop {hud.desertPopulation} · Built {hud.desertBuiltCount}/{hud.desertTotalCount}
+                </span>
+              </span>
+            ) : hud.followingCount > 0 ? (
               <span className="flex items-center gap-1 text-emerald-300 truncate">
                 <Users className="w-3 h-3 shrink-0" />
                 <Shield className="w-3 h-3 shrink-0" />

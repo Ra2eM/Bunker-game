@@ -1,6 +1,16 @@
 import {useState} from 'react';
-import {Check, KeyRound, ShieldAlert, Sparkles, X, Zap} from 'lucide-react';
-import {OutfitId, Upgrades, WorldState} from '../game/types';
+import {
+  Check,
+  Compass,
+  KeyRound,
+  ShieldAlert,
+  Shirt,
+  Sparkles,
+  Users,
+  X,
+  Zap,
+} from 'lucide-react';
+import {OutfitId, Upgrades, WeaponId, WorldState} from '../game/types';
 import {getPowerBankMax, getSuitMaxCharge} from '../game/world';
 
 interface DeveloperModalProps {
@@ -8,20 +18,63 @@ interface DeveloperModalProps {
   onUpdate: () => void;
   onClose: () => void;
   onTriggerVictory: () => void;
+  onSwitchChapter: (chapter: 1 | 2) => void;
 }
+
+const ALL_UPGRADE_KEYS: (keyof Upgrades)[] = [
+  'bootsLevel',
+  'maskLevel',
+  'packLevel',
+  'crowbarLevel',
+  'powerBankLevel',
+  'suitCapLevel',
+  'hullArmorLevel',
+  'solarGridLevel',
+  'hydroponicsLevel',
+  'scavengerRadarLevel',
+];
+
+const ALL_OUTFITS: OutfitId[] = [
+  'SCAVENGER_COAT',
+  'HAZMAT_SUIT',
+  'RIOT_ARMOR',
+  'RUNNER_PARKA',
+  'EXO_SUIT',
+];
+
+const ALL_WEAPONS: WeaponId[] = [
+  'CROWBAR',
+  'BASEBALL_BAT',
+  'MACHETE',
+  'PISTOL',
+  'SHOTGUN',
+  'RIFLE',
+];
 
 export function DeveloperModal({
   world,
   onUpdate,
   onClose,
   onTriggerVictory,
+  onSwitchChapter,
 }: DeveloperModalProps) {
-  // Encoded password '789123LOKI' -> btoa('789123LOKI') is 'Nzg5MTIzTE9LSQ=='
+  // Encoded password '789123LOKI' -> btoa('789123LOKI') === 'Nzg5MTIzTE9LSQ=='
   const encodedPass = 'Nzg5MTIzTE9LSQ==';
   const [inputPass, setInputPass] = useState('');
   const [authenticated, setAuthenticated] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [targetDayInput, setTargetDayInput] = useState(String(world.day));
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const [targetDay, setTargetDay] = useState(String(world.day));
+  const [targetFuel, setTargetFuel] = useState(String(world.bunkerSupplies.fuel));
+  const [targetScrap, setTargetScrap] = useState(String(world.bunkerSupplies.scrap));
+  const [targetCaps, setTargetCaps] = useState(String(world.caps));
+  const [targetCores, setTargetCores] = useState(String(world.bunkerSupplies.core ?? 0));
+
+  const notify = (msg: string) => {
+    setFeedback(msg);
+    setTimeout(() => setFeedback(null), 2600);
+  };
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,50 +91,82 @@ export function DeveloperModal({
     }
   };
 
-  const handleMaxUpgrades = () => {
-    const keys: (keyof Upgrades)[] = [
-      'bootsLevel',
-      'maskLevel',
-      'packLevel',
-      'crowbarLevel',
-      'powerBankLevel',
-      'suitCapLevel',
-      'hullArmorLevel',
-      'solarGridLevel',
-      'hydroponicsLevel',
-      'scavengerRadarLevel',
-    ];
-    for (const k of keys) {
-      world.upgrades[k] = 75;
+  const handleSetAllUpgrades = (level: number) => {
+    for (const k of ALL_UPGRADE_KEYS) {
+      world.upgrades[k] = level;
     }
     world.player.suitMaxCharge = getSuitMaxCharge(world.upgrades);
     world.player.powerBankMax = getPowerBankMax(world.upgrades);
     onUpdate();
+    notify(`All upgrades set to Lv.${level}.`);
+  };
+
+  const handleUnlockAllGear = () => {
+    const sMax = getSuitMaxCharge(world.upgrades);
+    world.player.ownedOutfits = [...ALL_OUTFITS];
+    world.player.ownedWeapons = [...ALL_WEAPONS];
+    world.player.ammo = Math.max(world.player.ammo, 99);
+    for (const k of ALL_OUTFITS) {
+      world.player.suitCharges[k] = sMax;
+    }
+    onUpdate();
+    notify('All 5 suits & 6 weapons unlocked!');
+  };
+
+  const handleCompleteBunkersAndSurvivors = () => {
+    for (const b of world.bunkers) {
+      b.built = true;
+    }
+    for (const s of world.survivors) {
+      s.status = 'IN_BUNKER';
+      s.homeBunkerId = world.bunkers[0]?.id ?? 'bunker_04';
+      s.health = 100;
+      s.hunger = 100;
+      s.thirst = 100;
+      s.radiation = 0;
+    }
+    world.totalRescuedAllTime = Math.max(world.totalRescuedAllTime, world.survivors.length);
+    onUpdate();
+    notify('All 12 survivors saved & all bunkers built!');
   };
 
   const handleSetDay = (d: number) => {
     world.day = Math.max(1, Math.min(999, d));
-    if (world.day >= 500) {
+    setTargetDay(String(world.day));
+    if ((world.chapter ?? 1) === 1 && world.day >= 49) {
       world.hazards = [];
       world.player.radiation = 0;
-    }
-    if (world.day >= 501) {
-      onTriggerVictory();
-      return;
+      world.stormActive = false;
+      world.crisis = null;
     }
     onUpdate();
+    notify(`Day set to ${world.day}.`);
   };
 
-  const handleResources = () => {
-    world.caps += 9999;
-    world.bunkerSupplies.scrap += 999;
-    world.bunkerSupplies.fuel += 99;
-    world.bunkerSupplies.food += 99;
-    world.bunkerSupplies.water += 99;
-    world.bunkerSupplies.medkit += 50;
-    world.bunkerSupplies.radAway += 50;
-    world.bunkerSupplies.core = (world.bunkerSupplies.core ?? 0) + 50;
+  const handleApplyResources = () => {
+    world.bunkerSupplies.fuel = Math.max(0, parseInt(targetFuel, 10) || 0);
+    world.bunkerSupplies.scrap = Math.max(0, parseInt(targetScrap, 10) || 0);
+    world.caps = Math.max(0, parseInt(targetCaps, 10) || 0);
+    world.bunkerSupplies.core = Math.max(0, parseInt(targetCores, 10) || 0);
     onUpdate();
+    notify('Fuel, Scrap, Caps & Cores updated!');
+  };
+
+  const handleMaxResources = () => {
+    world.caps = 9999;
+    world.bunkerSupplies.scrap = 999;
+    world.bunkerSupplies.fuel = 250;
+    world.bunkerSupplies.food = 150;
+    world.bunkerSupplies.water = 150;
+    world.bunkerSupplies.medkit = 50;
+    world.bunkerSupplies.radAway = 50;
+    world.bunkerSupplies.core = 250;
+    setTargetCaps('9999');
+    setTargetScrap('999');
+    setTargetFuel('250');
+    setTargetCores('250');
+    onUpdate();
+    notify('All bunker supplies filled!');
   };
 
   const handleFullRestore = () => {
@@ -93,157 +178,282 @@ export function DeveloperModal({
     world.player.radiation = 0;
     world.player.suitCharge = sMax;
     world.player.powerBankCharge = bMax;
-    if (world.player.suitCharges) {
-      for (const k of Object.keys(world.player.suitCharges)) {
-        (world.player.suitCharges as any)[k] = sMax;
-      }
+    world.player.sleepCooldownTimer = 0;
+    for (const k of ALL_OUTFITS) {
+      world.player.suitCharges[k] = sMax;
     }
     onUpdate();
+    notify('Health, battery & stamina restored!');
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 safe-hud-padding">
-      <div className="w-full max-w-lg bg-[#181B1E] border border-amber-500/30 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
-        {/* Header */}
-        <div className="px-4 py-3 border-b border-white/10 bg-[#14171A] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-400 shrink-0">
-              <KeyRound className="w-5 h-5" />
+    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-3 safe-hud-padding">
+      <div className="w-full max-w-2xl max-h-[92dvh] bg-[#181B1E] border border-amber-500/35 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
+        {/* Compact Header (fits 19.5:9 landscape & portrait cleanly) */}
+        <div className="px-3.5 py-2 border-b border-white/10 bg-[#14171A] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-400 shrink-0">
+              <KeyRound className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="font-display text-xl font-bold text-[#F3EFE6] leading-none">
-                Developer Admin Console
+              <h2 className="font-display text-lg font-bold text-[#F3EFE6] leading-none">
+                Developer Console
               </h2>
-              <p className="text-[11px] font-mono-tabular text-[#9CA3AF] mt-0.5">
-                Restricted Sandbox & Cheat Menu
+              <p className="text-[10px] font-mono-tabular text-[#9CA3AF]">
+                Ch.{world.chapter ?? 1} · Day {world.day}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close developer console"
-            className="min-w-[36px] min-h-[36px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] flex items-center justify-center transition"
-          >
-            <X className="w-4 h-4" />
-          </button>
+
+          <div className="flex items-center gap-2">
+            {feedback && (
+              <span className="text-[10px] font-semibold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 rounded-md px-2 py-0.5">
+                {feedback}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close developer console"
+              className="min-w-[32px] min-h-[32px] rounded-lg bg-white/10 hover:bg-white/15 text-[#E2DDD5] flex items-center justify-center transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        {/* Body */}
-        <div className="p-4 sm:p-6 space-y-4">
+        {/* Scrollable Body designed for compact 19.5:9 screens */}
+        <div className="flex-1 overflow-y-auto custom-scroll p-2.5 sm:p-3.5 space-y-2.5">
           {!authenticated ? (
-            <form onSubmit={handleLogin} className="space-y-3">
+            <form onSubmit={handleLogin} className="space-y-2.5 max-w-sm mx-auto py-2">
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-[#D6CFC2]">
-                  Enter Developer Password:
+                  Developer Password Required
                 </label>
                 <input
                   type="password"
                   value={inputPass}
                   onChange={(e) => setInputPass(e.target.value)}
-                  placeholder="Enter secure password..."
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#111315] border border-white/15 text-[#F3EFE6] text-sm focus:outline-none focus:border-amber-400 font-mono"
+                  placeholder="Enter password..."
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-[#111315] border border-white/15 text-[#F3EFE6] text-xs focus:outline-none focus:border-amber-400 font-mono"
                   autoFocus
                 />
               </div>
 
               {errorMsg && (
-                <div className="p-2.5 rounded-lg bg-red-500/15 border border-red-500/30 text-xs text-red-300 flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 shrink-0 text-red-400" />
+                <div className="p-2 rounded-lg bg-red-500/15 border border-red-500/30 text-[11px] text-red-300 flex items-center gap-1.5">
+                  <ShieldAlert className="w-3.5 h-3.5 shrink-0 text-red-400" />
                   <span>{errorMsg}</span>
                 </div>
               )}
 
               <button
                 type="submit"
-                className="w-full min-h-[42px] rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-xs transition"
+                className="w-full min-h-[38px] rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-xs transition"
               >
-                Authenticate Developer Access
+                Unlock Console
               </button>
             </form>
           ) : (
-            <div className="space-y-4">
-              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
-                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Developer access verified. Full privileges unlocked.</span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <>
+              {/* Quick Actions Grid (2 cols on small portrait, 3 cols on 19.5:9 landscape) */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                 <button
                   type="button"
-                  onClick={handleMaxUpgrades}
-                  className="min-h-[40px] px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+                  onClick={() => handleSetAllUpgrades(75)}
+                  className="min-h-[34px] px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                 >
-                  <Sparkles className="w-4 h-4 text-amber-400" />
-                  Upgrade All to Max (75)
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="truncate">Upgrades Max (75)</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={handleResources}
-                  className="min-h-[40px] px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+                  onClick={() => handleSetAllUpgrades(25)}
+                  className="min-h-[34px] px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                 >
-                  <Zap className="w-4 h-4 text-sky-400" />
-                  Max Caps, Scrap & Fuel
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span className="truncate">Upgrades Lv.25</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleUnlockAllGear}
+                  className="min-h-[34px] px-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                >
+                  <Shirt className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+                  <span className="truncate">Unlock 5 Suits+Guns</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCompleteBunkersAndSurvivors}
+                  className="min-h-[34px] px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                >
+                  <Users className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                  <span className="truncate">Save All & Bunkers</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleFullRestore}
-                  className="min-h-[40px] px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+                  className="min-h-[34px] px-2 rounded-lg bg-teal-500/20 hover:bg-teal-500/30 border border-teal-400/40 text-teal-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                 >
-                  <Check className="w-4 h-4 text-emerald-400" />
-                  Full Health & Battery
+                  <Check className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+                  <span className="truncate">Full HP & Battery</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => handleSetDay(500)}
-                  className="min-h-[40px] px-3 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400/40 text-purple-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+                  onClick={handleMaxResources}
+                  className="min-h-[34px] px-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                 >
-                  Jump to Day 500 (Max City)
+                  <Zap className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                  <span className="truncate">Max All Resources</span>
                 </button>
               </div>
 
-              <div className="bg-[#111315] border border-white/10 rounded-xl p-3 space-y-2">
-                <p className="text-xs font-semibold text-[#D6CFC2]">
-                  Set Custom Day / Test Ending
-                </p>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min="1"
-                    max="999"
-                    value={targetDayInput}
-                    onChange={(e) => setTargetDayInput(e.target.value)}
-                    className="w-24 min-h-[36px] px-3 rounded-lg bg-black/40 border border-white/15 text-[#F3EFE6] text-xs font-mono"
-                  />
+              {/* Set Resources (Fuel, Scrap, Caps, Cores) */}
+              <div className="bg-[#111315] border border-white/10 rounded-xl p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-[#D6CFC2]">
+                    Set Resource Amounts
+                  </span>
                   <button
                     type="button"
-                    onClick={() => handleSetDay(parseInt(targetDayInput) || 1)}
-                    className="flex-1 min-h-[36px] px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-xs transition"
+                    onClick={handleApplyResources}
+                    className="min-h-[26px] px-2.5 rounded-md bg-sky-500 hover:bg-sky-400 text-[#111315] font-bold text-[10px] transition"
                   >
-                    Set Day & Apply
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSetDay(501)}
-                    className="min-h-[36px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition whitespace-nowrap"
-                  >
-                    Day 501 Victory
+                    Apply Values
                   </button>
                 </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  <label className="text-[10px] text-[#9CA3AF]">
+                    Fuel
+                    <input
+                      type="number"
+                      min="0"
+                      value={targetFuel}
+                      onChange={(e) => setTargetFuel(e.target.value)}
+                      className="mt-0.5 w-full min-h-[30px] px-2 rounded-md bg-black/50 border border-white/15 text-[#F3EFE6] text-[11px] font-mono"
+                    />
+                  </label>
+                  <label className="text-[10px] text-[#9CA3AF]">
+                    Scrap
+                    <input
+                      type="number"
+                      min="0"
+                      value={targetScrap}
+                      onChange={(e) => setTargetScrap(e.target.value)}
+                      className="mt-0.5 w-full min-h-[30px] px-2 rounded-md bg-black/50 border border-white/15 text-[#F3EFE6] text-[11px] font-mono"
+                    />
+                  </label>
+                  <label className="text-[10px] text-[#9CA3AF]">
+                    Caps
+                    <input
+                      type="number"
+                      min="0"
+                      value={targetCaps}
+                      onChange={(e) => setTargetCaps(e.target.value)}
+                      className="mt-0.5 w-full min-h-[30px] px-2 rounded-md bg-black/50 border border-white/15 text-[#F3EFE6] text-[11px] font-mono"
+                    />
+                  </label>
+                  <label className="text-[10px] text-[#9CA3AF]">
+                    Cores
+                    <input
+                      type="number"
+                      min="0"
+                      value={targetCores}
+                      onChange={(e) => setTargetCores(e.target.value)}
+                      className="mt-0.5 w-full min-h-[30px] px-2 rounded-md bg-black/50 border border-white/15 text-[#F3EFE6] text-[11px] font-mono"
+                    />
+                  </label>
+                </div>
               </div>
-            </div>
+
+              {/* Set Day + Day 49 / Day 50 Animation + Chapter Switch */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="bg-[#111315] border border-white/10 rounded-xl p-2.5 space-y-1.5">
+                  <span className="text-[11px] font-semibold text-[#D6CFC2] block">
+                    Set Day & Cutscene
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min="1"
+                      max="999"
+                      value={targetDay}
+                      onChange={(e) => setTargetDay(e.target.value)}
+                      className="w-16 min-h-[30px] px-2 rounded-md bg-black/50 border border-white/15 text-[#F3EFE6] text-[11px] font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleSetDay(parseInt(targetDay, 10) || 1)}
+                      className="min-h-[30px] px-2.5 rounded-md bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-[10px] transition"
+                    >
+                      Set Day
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSetDay(49)}
+                      className="min-h-[30px] px-2 rounded-md bg-purple-500/25 hover:bg-purple-500/35 border border-purple-400/40 text-purple-200 font-semibold text-[10px] transition"
+                    >
+                      Day 49
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSetDay(50);
+                        onTriggerVictory();
+                      }}
+                      className="min-h-[30px] px-2 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] transition"
+                    >
+                      Day 50 Anim
+                    </button>
+                  </div>
+                </div>
+
+                <div className="bg-[#111315] border border-white/10 rounded-xl p-2.5 space-y-1.5">
+                  <span className="text-[11px] font-semibold text-[#D6CFC2] flex items-center gap-1">
+                    <Compass className="w-3.5 h-3.5 text-amber-400" />
+                    Switch Chapter
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onSwitchChapter(1)}
+                      className={`min-h-[30px] px-2 rounded-md border text-[11px] font-bold transition ${
+                        (world.chapter ?? 1) === 1
+                          ? 'bg-amber-500 text-[#111315] border-amber-400'
+                          : 'bg-white/5 hover:bg-white/10 text-[#E2DDD5] border-white/15'
+                      }`}
+                    >
+                      Ch.1 · Bunker
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSwitchChapter(2)}
+                      className={`min-h-[30px] px-2 rounded-md border text-[11px] font-bold transition ${
+                        world.chapter === 2
+                          ? 'bg-amber-500 text-[#111315] border-amber-400'
+                          : 'bg-white/5 hover:bg-white/10 text-[#E2DDD5] border-white/15'
+                      }`}
+                    >
+                      Ch.2 · Desert
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </>
           )}
         </div>
 
-        {/* Footer */}
-        <div className="px-4 py-2.5 border-t border-white/10 bg-[#14171A] flex items-center justify-end gap-2">
+        {/* Compact Footer */}
+        <div className="px-3.5 py-2 border-t border-white/10 bg-[#14171A] flex items-center justify-end shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[38px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
+            className="min-h-[32px] px-4 rounded-lg bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
           >
             Close
           </button>

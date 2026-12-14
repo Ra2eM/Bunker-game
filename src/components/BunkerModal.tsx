@@ -17,7 +17,12 @@ import {
   Wrench,
 } from 'lucide-react';
 import {Survivor, Upgrades, WorldState} from '../game/types';
-import {getPowerBankMax, getSuitMaxCharge, getUpgradeCost} from '../game/world';
+import {
+  getChapter1Status,
+  getPowerBankMax,
+  getSuitMaxCharge,
+  getUpgradeCost,
+} from '../game/world';
 
 interface BunkerModalProps {
   world: WorldState;
@@ -37,6 +42,7 @@ interface BunkerModalProps {
   onTravelToBunker: (bunkerId: string) => void;
   onStoreAllBackpack: () => void;
   onStartNextDay: () => void;
+  onFinishChapter1?: () => void;
   onExitBunker: () => void;
 }
 
@@ -60,6 +66,7 @@ export function BunkerModal({
   onTravelToBunker,
   onStoreAllBackpack,
   onStartNextDay,
+  onFinishChapter1,
   onExitBunker,
 }: BunkerModalProps) {
   const [tab, setTab] = useState<'SURVIVORS' | 'GEAR'>('SURVIVORS');
@@ -73,6 +80,7 @@ export function BunkerModal({
   const builtBunkers = world.bunkers.filter((b) => b.built);
   const suitMax = getSuitMaxCharge(world.upgrades);
   const bankMax = getPowerBankMax(world.upgrades);
+  const ch1 = getChapter1Status(world);
 
   const activeBunker = world.bunkers.find((b) => b.id === world.activeBunkerId);
   const fuelNeeded = 1 + Math.floor(inBunker.length / 4);
@@ -357,6 +365,42 @@ export function BunkerModal({
 
         {/* Scrollable body */}
         <div className="flex-1 custom-scroll p-3 sm:p-5 space-y-4">
+          {(world.chapter ?? 1) === 1 && (
+            <div className="bg-[#111315] border border-amber-500/30 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-amber-300">
+                  Chapter 1 Finale Requirements (Day 50 → Chapter 2 Desert)
+                </p>
+                <div className="flex flex-wrap gap-2 text-[11px] font-mono-tabular">
+                  <span className={ch1.dayOk ? 'text-emerald-400' : 'text-[#9CA3AF]'}>
+                    {ch1.dayOk ? '✓' : '○'} Day {ch1.day}/50
+                  </span>
+                  <span className={ch1.bunkersOk ? 'text-emerald-400' : 'text-[#9CA3AF]'}>
+                    {ch1.bunkersOk ? '✓' : '○'} Bunkers {ch1.builtBunkers}/2
+                  </span>
+                  <span className={ch1.survivorsOk ? 'text-emerald-400' : 'text-[#9CA3AF]'}>
+                    {ch1.survivorsOk ? '✓' : '○'} Survivors {ch1.survivorsSaved}/{ch1.totalSurvivors}
+                  </span>
+                  <span className={ch1.suitsOk ? 'text-emerald-400' : 'text-[#9CA3AF]'}>
+                    {ch1.suitsOk ? '✓' : '○'} Suits {ch1.suitsUnlocked}/5
+                  </span>
+                  <span className={ch1.upgradesOk ? 'text-emerald-400' : 'text-[#9CA3AF]'}>
+                    {ch1.upgradesOk ? '✓' : '○'} Min Upgrade Lv.{ch1.minUpgradeLevel}/25
+                  </span>
+                </div>
+              </div>
+              {ch1.canFinish && onFinishChapter1 && (
+                <button
+                  type="button"
+                  onClick={onFinishChapter1}
+                  className="min-h-[36px] px-3.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#111315] font-bold text-xs transition whitespace-nowrap"
+                >
+                  Launch Day 50 Finale →
+                </button>
+              )}
+            </div>
+          )}
+
           {world.crisis && (
             <div className="bg-red-950/60 border border-red-500/50 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-start gap-2.5">

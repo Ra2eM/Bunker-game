@@ -403,7 +403,8 @@ export type TownInteraction =
   | {kind: 'BUNKER_TERMINAL'; label: string}
   | {kind: 'REPAIR_BUNKER'; label: string}
   | {kind: 'SHOP_COUNTER'; shopId: ShopId; label: string}
-  | {kind: 'TALK_SURVIVOR'; survivorId: string; label: string};
+  | {kind: 'TALK_SURVIVOR'; survivorId: string; label: string}
+  | {kind: 'OPEN_DESERT_CIV'; buildingId?: string; label: string};
 
 export interface InteriorState {
   bunkerRoom?: BunkerRoomId;
@@ -421,8 +422,39 @@ export interface InteriorState {
   keeperSpeechTimer: number;
 }
 
+export type DesertBuildingKind =
+  | 'OUTPOST_CAMP'
+  | 'SOLAR_ARRAY'
+  | 'WATER_CONDENSER'
+  | 'DESERT_FARM'
+  | 'WORKSHOP'
+  | 'BAZAAR'
+  | 'CLINIC'
+  | 'WATCHTOWER'
+  | 'SCHOOL'
+  | 'CITADEL_HALL';
+
+export interface DesertBuilding {
+  id: string;
+  kind: DesertBuildingKind;
+  name: string;
+  desc: string;
+  x: number;
+  built: boolean;
+  level: number;
+  scrapCost: number;
+  fuelCost: number;
+  capsCost: number;
+  dailyCaps?: number;
+  dailyFood?: number;
+  dailyWater?: number;
+  dailyScrap?: number;
+  settlersAdded: number;
+}
+
 export interface WorldState {
   day: number;
+  chapter?: number;
   dayTimeLeft: number;
   dayDuration: number;
   stormActive: boolean;
@@ -440,6 +472,8 @@ export interface WorldState {
   vehicles?: TransportVehicle[];
   structures?: MapStructure[];
   storyLogs?: StoryEntry[];
+  desertBuildings?: DesertBuilding[];
+  desertPopulation?: number;
   activeCharging?: ActiveChargingState | null;
   interior: InteriorState;
   crisis: BunkerCrisis | null;
@@ -471,6 +505,7 @@ export interface WorldState {
 
 export interface HudSnapshot {
   scene: SceneMode;
+  chapter: number;
   activeLocationTitle: string;
   day: number;
   dayTimeLeft: number;
@@ -512,6 +547,9 @@ export interface HudSnapshot {
   maxEscort: number;
   rescuedCount: number;
   totalSurvivors: number;
+  desertPopulation: number;
+  desertBuiltCount: number;
+  desertTotalCount: number;
   backpack: Supplies;
   bunkerSupplies: Supplies;
   backpackCount: number;

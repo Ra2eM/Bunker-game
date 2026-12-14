@@ -3,9 +3,9 @@ import {onAuthStateChanged, User} from 'firebase/auth';
 import {
   Check,
   Cloud,
+  Compass,
   Download,
   KeyRound,
-  Lock,
   Maximize2,
   Minimize2,
   RotateCcw,
@@ -21,13 +21,19 @@ import {BackpackModal, BackpackUseKind} from './components/BackpackModal';
 import {BuildBunkerModal} from './components/BuildBunkerModal';
 import {BunkerModal} from './components/BunkerModal';
 import {CloudSaveModal} from './components/CloudSaveModal';
+import {
+  DesertCivModal,
+  getDesertBuildingUpgradeCost,
+} from './components/DesertCivModal';
+import {DeveloperModal} from './components/DeveloperModal';
 import {HudOverlay} from './components/HudOverlay';
+import {ResetConfirmModal} from './components/ResetConfirmModal';
 import {ShopListing, ShopModal} from './components/ShopModal';
 import {StoryModal} from './components/StoryModal';
 import {TitleScreen} from './components/TitleScreen';
 import {TouchControls} from './components/TouchControls';
+import {VictoryModal} from './components/VictoryModal';
 import {WardrobeModal} from './components/WardrobeModal';
-import {DeveloperModal} from './components/DeveloperModal';
 import {auth, signInWithGoogle, signOutAccount} from './firebase';
 import {
   ensureUserProfile,
@@ -68,7 +74,9 @@ import {
 } from './game/types';
 import {
   addSupply,
+  createChapter2World,
   createInitialWorld,
+  getChapter1Status,
   getPowerBankMax,
   getSuitMaxCharge,
   getUpgradeCost,
@@ -97,6 +105,12 @@ export default function App() {
   const [activeStoryId, setActiveStoryId] = useState<string | null>(null);
   const [deathBackupNotice, setDeathBackupNotice] = useState<string | null>(null);
   const [showDeveloperModal, setShowDeveloperModal] = useState(false);
+  const [unlockedChapter2, setUnlockedChapter2] = useState<boolean>(
+    () => localStorage.getItem('ashfall_ch2_unlocked') === 'true'
+  );
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [showDesertCivModal, setShowDesertCivModal] = useState(false);
+  const [focusDesertBuildingId, setFocusDesertBuildingId] = useState<string | null>(null);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pauseFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -228,26 +242,103 @@ export default function App() {
     }
   }, []);
 
-  const startNewGame = useCallback(() => {
-    sound.unlock();
-    const fresh = createInitialWorld();
-    worldRef.current = fresh;
-    saveWorld(fresh);
-    setHud(buildHudSnapshot(fresh));
-    setScreen('PLAYING');
+  const unlockChapter2Flag = useCallback(() => {
+    try {
+      localStorage.setItem('ashfall_ch2_unlocked', 'true');
+    } catch {
+      // ignore storage quota
+    }
+    setUnlockedChapter2(true);
   }, []);
+
+  const performResetRun = useCallback(
+    (chapter: 1 | 2) => {
+      sound.unlock();
+      const fresh =
+        chapter === 2 ? createChapter2World() : createInitialWorld();
+      if (chapter === 2) {
+        unlockChapter2Flag();
+      }
+      worldRef.current = fresh;
+      saveWorld(fresh);
+      setSaveSummary(loadStats());
+      setShowResetModal(false);
+      setShowDeveloperModal(false);
+      setShowDesertCivModal(false);
+      setDeathBackupNotice(null);
+      setHud(buildHudSnapshot(fresh));
+      setScreen('PLAYING');
+    },
+    [unlockChapter2Flag]
+  );
+
+  const requestResetConfirmation = useCallback(() => {
+    setShowResetModal(true);
+  }, []);
+
+  const handleTitleNewGame = useCallback(() => {
+    if (saveSummary.hasActiveRun || unlockedChapter2) {
+      setShowResetModal(true);
+    } else {
+      performResetRun(1);
+    }
+  }, [saveSummary.hasActiveRun, unlockedChapter2, performResetRun]);
+
+  const triggerChapter1Victory = useCallback(() => {
+    unlockChapter2Flag();
+    saveWorld(worldRef.current);
+    setSaveSummary(loadStats());
+    setHud(buildHudSnapshot(worldRef.current));
+    setScreen('VICTORY');
+  }, [unlockChapter2Flag]);
+
+  const handleEnterChapter2 = useCallback(() => {
+    sound.unlock();
+    unlockChapter2Flag();
+    const ch2 = createChapter2World(worldRef.current);
+    worldRef.current = ch2;
+    saveWorld(ch2);
+    setSaveSummary(loadStats());
+    setShowDesertCivModal(false);
+    setHud(buildHudSnapshot(ch2));
+    setScreen('PLAYING');
+  }, [unlockChapter2Flag]);
+
+  const handleSwitchChapter = useCallback(
+    (chapter: 1 | 2) => {
+      sound.unlock();
+      const nextWorld =
+        chapter === 2
+          ? createChapter2World(worldRef.current)
+          : createInitialWorld();
+      if (chapter === 2) {
+        unlockChapter2Flag();
+      }
+      worldRef.current = nextWorld;
+      saveWorld(nextWorld);
+      setSaveSummary(loadStats());
+      setShowDeveloperModal(false);
+      setShowDesertCivModal(false);
+      setHud(buildHudSnapshot(nextWorld));
+      setScreen('PLAYING');
+    },
+    [unlockChapter2Flag]
+  );
 
   const continueGame = useCallback(() => {
     sound.unlock();
     const loaded = loadSavedWorld();
     if (loaded) {
+      if (loaded.chapter === 2) {
+        unlockChapter2Flag();
+      }
       worldRef.current = loaded;
       setHud(buildHudSnapshot(loaded));
       setScreen('PLAYING');
     } else {
-      startNewGame();
+      performResetRun(unlockedChapter2 ? 2 : 1);
     }
-  }, [startNewGame]);
+  }, [performResetRun, unlockChapter2Flag, unlockedChapter2]);
 
   const restartAtLastSave = useCallback(() => {
     sound.unlock();
@@ -257,6 +348,9 @@ export default function App() {
       loaded.player.invulnTimer = 2.0;
       loaded.activeCharging = null;
       loaded.causeOfDeath = null;
+      if (loaded.chapter === 2) {
+        unlockChapter2Flag();
+      }
       worldRef.current = loaded;
       saveWorld(loaded);
       setToast(loaded, 'Resumed from your last saved checkpoint.', 3.2);
@@ -273,7 +367,7 @@ export default function App() {
         'No local save found yet. Sign in to Google Cloud Saves or start a fresh run.'
       );
     }
-  }, [firebaseUser]);
+  }, [firebaseUser, unlockChapter2Flag]);
 
   const openBackpack = useCallback(() => {
     sound.unlock();
@@ -364,6 +458,9 @@ export default function App() {
           return {ok: false, error: result.error};
         }
         sound.unlock();
+        if (result.world.chapter === 2) {
+          unlockChapter2Flag();
+        }
         worldRef.current = result.world;
         saveWorld(result.world);
         setSaveSummary(loadStats());
@@ -385,6 +482,18 @@ export default function App() {
   // Keyboard bindings
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (showResetModal) {
+        if (e.key === 'Escape') setShowResetModal(false);
+        return;
+      }
+      if (showDeveloperModal) {
+        if (e.key === 'Escape') setShowDeveloperModal(false);
+        return;
+      }
+      if (showDesertCivModal) {
+        if (e.key === 'Escape') setShowDesertCivModal(false);
+        return;
+      }
       if (cloudSavesOpen) {
         if (e.key === 'Escape') {
           setCloudSavesOpen(false);
@@ -495,7 +604,16 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [screen, openBackpack, openStoryArchive, touchRunActive, cloudSavesOpen]);
+  }, [
+    screen,
+    openBackpack,
+    openStoryArchive,
+    touchRunActive,
+    cloudSavesOpen,
+    showResetModal,
+    showDeveloperModal,
+    showDesertCivModal,
+  ]);
 
   // Main 60fps Game Loop
   useEffect(() => {
@@ -549,6 +667,12 @@ export default function App() {
               setModalVersion((v) => v + 1);
               setScreen('WARDROBE');
             },
+            onOpenDesertCiv: (buildingId) => {
+              saveWorld(worldRef.current);
+              setFocusDesertBuildingId(buildingId ?? null);
+              setModalVersion((v) => v + 1);
+              setShowDesertCivModal(true);
+            },
             onOpenStoryLog: (storyId) => {
               saveWorld(worldRef.current);
               setActiveStoryId(storyId ?? null);
@@ -580,9 +704,7 @@ export default function App() {
               setScreen('GAME_OVER');
             },
             onVictory: () => {
-              saveWorld(worldRef.current);
-              setSaveSummary(loadStats());
-              setScreen('VICTORY');
+              triggerChapter1Victory();
             },
           });
 
@@ -724,43 +846,107 @@ export default function App() {
       }
     });
 
-  const handleStartNextDay = () => {
-    const p = worldRef.current.player;
+  const advanceDayAndCheckFinale = (exitBunkerModal: boolean) => {
+    const w = worldRef.current;
+    const p = w.player;
     if ((p.sleepCooldownTimer ?? 0) > 0) {
       const rem = Math.ceil(p.sleepCooldownTimer!);
-      setToast(worldRef.current, `Not tired yet! Stay awake for ${rem}s before resting again.`, 2.5);
+      setToast(
+        w,
+        `Not tired yet! Stay awake for ${rem}s before resting again.`,
+        2.5
+      );
+      setModalVersion((v) => v + 1);
+      setHud(buildHudSnapshot(w));
       return;
     }
     sound.unlock();
-    startNextDay(worldRef.current);
-    if (worldRef.current.day >= 501) {
-      saveWorld(worldRef.current);
-      setScreen('VICTORY');
-      return;
-    }
-    saveWorld(worldRef.current);
-    setHud(buildHudSnapshot(worldRef.current));
-    setScreen('PLAYING');
-  };
-
-  const handleSleepBunk = () => {
-    const p = worldRef.current.player;
-    if ((p.sleepCooldownTimer ?? 0) > 0) {
-      const rem = Math.ceil(p.sleepCooldownTimer!);
-      setToast(worldRef.current, `Not tired yet! Stay awake for ${rem}s before resting again.`, 2.5);
-      return;
-    }
-    sound.unlock();
-    startNextDay(worldRef.current);
-    if (worldRef.current.day >= 501) {
-      saveWorld(worldRef.current);
-      setScreen('VICTORY');
-      return;
+    startNextDay(w);
+    if ((w.chapter ?? 1) === 1 && w.day >= 50) {
+      const status = getChapter1Status(w);
+      if (status.canFinish) {
+        triggerChapter1Victory();
+        return;
+      }
+      const missing: string[] = [];
+      if (!status.bunkersOk) missing.push(`${status.builtBunkers}/2 Bunkers`);
+      if (!status.survivorsOk) missing.push(`${status.survivorsSaved}/12 Survivors`);
+      if (!status.suitsOk) missing.push(`${status.suitsUnlocked}/5 Suits`);
+      if (!status.upgradesOk) {
+        missing.push(`All Upgrades Lv.${status.minUpgradeLevel}/25`);
+      }
+      setToast(
+        w,
+        `Day ${w.day} City Repaired! Complete Chapter 1 goals to launch Finale: ${missing.join(', ')}`,
+        6.5
+      );
     }
     sound.playPickup(true);
-    saveWorld(worldRef.current);
-    setHud(buildHudSnapshot(worldRef.current));
+    saveWorld(w);
+    setModalVersion((v) => v + 1);
+    setHud(buildHudSnapshot(w));
+    if (exitBunkerModal) {
+      setScreen('PLAYING');
+    }
   };
+
+  const handleStartNextDay = () => advanceDayAndCheckFinale(true);
+
+  const handleSleepBunk = () => advanceDayAndCheckFinale(false);
+
+  const handleRestDesertDay = () => advanceDayAndCheckFinale(false);
+
+  const handleBuildOrUpgradeDesertBuilding = (buildingId: string) =>
+    mutateWorld((w) => {
+      const b = (w.desertBuildings ?? []).find((item) => item.id === buildingId);
+      if (!b) return;
+      if (b.built && b.level >= 10) {
+        setToast(w, `${b.name} is already at max level (10)!`, 2.4);
+        return;
+      }
+      const cost = getDesertBuildingUpgradeCost(b);
+      const totalScrap = w.bunkerSupplies.scrap + w.backpack.scrap;
+      const totalFuel = w.bunkerSupplies.fuel + w.backpack.fuel;
+      if (totalScrap < cost.scrap || totalFuel < cost.fuel || w.caps < cost.caps) {
+        setToast(
+          w,
+          `Need ${cost.scrap} Scrap, ${cost.fuel} Fuel & ${cost.caps} Caps.`,
+          3.0
+        );
+        return;
+      }
+
+      const deduct = (key: 'scrap' | 'fuel', amount: number) => {
+        const fromB = Math.min(w.bunkerSupplies[key], amount);
+        w.bunkerSupplies[key] -= fromB;
+        w.backpack[key] = Math.max(0, w.backpack[key] - (amount - fromB));
+      };
+
+      deduct('scrap', cost.scrap);
+      deduct('fuel', cost.fuel);
+      w.caps -= cost.caps;
+
+      const wasBuilt = b.built;
+      b.built = true;
+      b.level = wasBuilt ? Math.min(10, b.level + 1) : 1;
+
+      let pop = 5;
+      for (const item of w.desertBuildings ?? []) {
+        if (item.built) {
+          pop += item.settlersAdded + Math.max(0, item.level - 1) * 2;
+        }
+      }
+      w.desertPopulation = pop;
+
+      sound.playBunkerDoor();
+      setToast(
+        w,
+        wasBuilt
+          ? `${b.name} upgraded to Lv.${b.level}! Pop: ${pop}`
+          : `${b.name} constructed! +${b.settlersAdded} Settlers`,
+        3.5
+      );
+    });
 
   // Room & NPC actions inside Bunker
   const handleRechargeSuit = () => {
@@ -1360,7 +1546,7 @@ export default function App() {
           isFullscreen={isFullscreen}
           onToggleFullscreen={toggleFullscreen}
           onOpenCloudSaves={() => setCloudSavesOpen(true)}
-          onNewGame={startNewGame}
+          onNewGame={handleTitleNewGame}
           onContinue={continueGame}
           onImportSave={handleImportSaveFile}
         />
@@ -1386,6 +1572,11 @@ export default function App() {
                 onToggleFullscreen={toggleFullscreen}
                 onOpenBackpack={openBackpack}
                 onOpenStory={() => openStoryArchive(null)}
+                onOpenDesertCiv={() => {
+                  setFocusDesertBuildingId(null);
+                  setModalVersion((v) => v + 1);
+                  setShowDesertCivModal(true);
+                }}
                 onCycleWeapon={() => {
                   sound.unlock();
                   cycleWeapon(worldRef.current);
@@ -1554,6 +1745,7 @@ export default function App() {
               onTravelToBunker={handleTravelToBunker}
               onStoreAllBackpack={handleStoreAllBackpack}
               onStartNextDay={handleStartNextDay}
+              onFinishChapter1={triggerChapter1Victory}
               onExitBunker={() => setScreen('PLAYING')}
             />
           )}
@@ -1762,10 +1954,27 @@ export default function App() {
                       )}
                     </button>
 
+                    {unlockedChapter2 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSwitchChapter(
+                            (worldRef.current.chapter ?? 1) === 2 ? 1 : 2
+                          )
+                        }
+                        className="min-h-[40px] w-full rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 font-semibold text-xs flex items-center justify-center gap-2 transition"
+                      >
+                        <Compass className="w-4 h-4 text-amber-400" />
+                        {(worldRef.current.chapter ?? 1) === 2
+                          ? 'Switch to Chapter 1 (Bunker)'
+                          : 'Switch to Chapter 2 (Desert)'}
+                      </button>
+                    )}
+
                     <div className="grid grid-cols-2 gap-2 pt-1">
                       <button
                         type="button"
-                        onClick={startNewGame}
+                        onClick={requestResetConfirmation}
                         className="min-h-[40px] rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/30 text-red-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
@@ -1796,31 +2005,21 @@ export default function App() {
             </div>
           )}
 
-          {(screen === 'GAME_OVER' || screen === 'VICTORY') && (
+          {screen === 'GAME_OVER' && (
             <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
               <div className="w-full max-w-md bg-[#181B1E] border border-white/15 rounded-2xl p-6 space-y-4 shadow-2xl">
                 <div>
-                  <p
-                    className={`text-xs font-mono-tabular font-semibold ${
-                      screen === 'VICTORY' ? 'text-emerald-400' : 'text-red-400'
-                    }`}
-                  >
-                    {screen === 'VICTORY'
-                      ? 'All Survivors Rescued'
-                      : 'Expedition Lost'}
+                  <p className="text-xs font-mono-tabular font-semibold text-red-400">
+                    Expedition Lost
                   </p>
                   <h2 className="font-display text-4xl font-bold text-[#F3EFE6] mt-0.5">
-                    {screen === 'VICTORY'
-                      ? 'Shelter 04 Thrives'
-                      : 'Lost in the Ashfall'}
+                    Lost in the Ashfall
                   </h2>
                 </div>
 
                 <p className="text-sm text-[#D6CFC2] leading-relaxed">
-                  {screen === 'VICTORY'
-                    ? `You guided all ${hud.totalSurvivors} townsfolk through the nuclear ruins and built ${hud.builtBunkersCount} bunkers in ${hud.day} days.`
-                    : worldRef.current.causeOfDeath ??
-                      'You fell before reaching the safety of the bunker.'}
+                  {worldRef.current.causeOfDeath ??
+                    'You fell before reaching the safety of the bunker.'}
                 </p>
 
                 <div className="grid grid-cols-3 gap-2 bg-[#111315] border border-white/10 rounded-xl p-3 text-center font-mono-tabular">
@@ -1842,56 +2041,34 @@ export default function App() {
                   </div>
                 </div>
 
-                {deathBackupNotice && screen === 'GAME_OVER' && (
+                {deathBackupNotice && (
                   <div className="rounded-xl bg-amber-500/15 border border-amber-400/35 px-3 py-2 text-xs text-amber-200">
                     {deathBackupNotice}
                   </div>
                 )}
 
-                {screen === 'GAME_OVER' ? (
-                  <div className="space-y-2 pt-1">
+                <div className="space-y-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={restartAtLastSave}
+                    className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-sm transition"
+                  >
+                    Restart at Last Save
+                  </button>
+                  <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
-                      onClick={restartAtLastSave}
-                      className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-sm transition"
+                      onClick={() => setCloudSavesOpen(true)}
+                      className="min-h-[40px] px-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-xs transition"
                     >
-                      Restart at Last Save
+                      Cloud Saves
                     </button>
-                    <div className="grid grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setCloudSavesOpen(true)}
-                        className="min-h-[40px] px-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-xs transition"
-                      >
-                        Cloud Saves
-                      </button>
-                      <button
-                        type="button"
-                        onClick={startNewGame}
-                        className="min-h-[40px] px-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/30 text-red-200 font-semibold text-xs transition"
-                      >
-                        New Run
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSaveSummary(loadStats());
-                          setScreen('TITLE_MENU');
-                        }}
-                        className="min-h-[40px] px-2 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
-                      >
-                        Title
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2.5 pt-1">
                     <button
                       type="button"
-                      onClick={startNewGame}
-                      className="flex-1 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-sm transition"
+                      onClick={requestResetConfirmation}
+                      className="min-h-[40px] px-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/30 text-red-200 font-semibold text-xs transition"
                     >
-                      Play Again
+                      New Run
                     </button>
                     <button
                       type="button"
@@ -1899,14 +2076,27 @@ export default function App() {
                         setSaveSummary(loadStats());
                         setScreen('TITLE_MENU');
                       }}
-                      className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-sm transition"
+                      className="min-h-[40px] px-2 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
                     >
                       Title
                     </button>
                   </div>
-                )}
+                </div>
               </div>
             </div>
+          )}
+
+          {screen === 'VICTORY' && (
+            <VictoryModal
+              world={worldRef.current}
+              hud={hud}
+              onPlayChapter2={handleEnterChapter2}
+              onNewRun={requestResetConfirmation}
+              onTitle={() => {
+                setSaveSummary(loadStats());
+                setScreen('TITLE_MENU');
+              }}
+            />
           )}
         </>
       )}
@@ -1954,6 +2144,9 @@ export default function App() {
           }}
           onLoadWorldFromCloud={(loadedWorld, slotName) => {
             sound.unlock();
+            if (loadedWorld.chapter === 2) {
+              unlockChapter2Flag();
+            }
             worldRef.current = loadedWorld;
             setToast(worldRef.current, `Loaded cloud save "${slotName}"`, 3.2);
             saveWorld(worldRef.current);
@@ -1972,6 +2165,26 @@ export default function App() {
         />
       )}
 
+      {showDesertCivModal && (
+        <DesertCivModal
+          key={modalVersion}
+          world={worldRef.current}
+          focusBuildingId={focusDesertBuildingId}
+          onBuildOrUpgrade={handleBuildOrUpgradeDesertBuilding}
+          onRestDesertDay={handleRestDesertDay}
+          onClose={() => setShowDesertCivModal(false)}
+        />
+      )}
+
+      {showResetModal && (
+        <ResetConfirmModal
+          unlockedChapter2={unlockedChapter2}
+          currentChapter={worldRef.current.chapter ?? 1}
+          onConfirm={performResetRun}
+          onClose={() => setShowResetModal(false)}
+        />
+      )}
+
       {showDeveloperModal && (
         <DeveloperModal
           world={worldRef.current}
@@ -1983,8 +2196,9 @@ export default function App() {
           onClose={() => setShowDeveloperModal(false)}
           onTriggerVictory={() => {
             setShowDeveloperModal(false);
-            setScreen('VICTORY');
+            triggerChapter1Victory();
           }}
+          onSwitchChapter={handleSwitchChapter}
         />
       )}
     </div>

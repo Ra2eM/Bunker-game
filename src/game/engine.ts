@@ -613,7 +613,10 @@ export function startNextDay(world: WorldState): {
     }
   }
 
-  // Player rests at active bunker
+  const isCh2 = world.chapter === 2;
+  const isCleanCity = !isCh2 && world.day >= 49;
+
+  // Player rests at active bunker / desert outpost
   const outfit = OUTFITS[world.player.equippedOutfit];
   const suitMax = getSuitMaxCharge(world.upgrades);
   const bankMax = getPowerBankMax(world.upgrades);
@@ -623,10 +626,34 @@ export function startNextDay(world: WorldState): {
   world.player.hp = world.player.maxHp;
   world.player.hunger = Math.min(100, world.player.hunger + 25);
   world.player.stamina = 100;
-  world.player.radiation = Math.max(0, world.player.radiation - 45);
-  if (world.day >= 500) {
+  world.player.radiation = isCleanCity || isCh2 ? 0 : Math.max(0, world.player.radiation - 45);
+  if (isCleanCity) {
     world.hazards = [];
-    world.player.radiation = 0;
+    world.crisis = null;
+    world.stormActive = false;
+  }
+  if (isCh2) {
+    let yieldCaps = 0;
+    let yieldFood = 0;
+    let yieldWater = 0;
+    let yieldScrap = 0;
+    let pop = 0;
+    for (const db of world.desertBuildings ?? []) {
+      if (!db.built) continue;
+      pop += db.settlersAdded;
+      const mult = Math.max(1, db.level);
+      yieldCaps += (db.dailyCaps ?? 0) * mult;
+      yieldFood += (db.dailyFood ?? 0) * mult;
+      yieldWater += (db.dailyWater ?? 0) * mult;
+      yieldScrap += (db.dailyScrap ?? 0) * mult;
+    }
+    world.desertPopulation = pop;
+    world.caps += yieldCaps;
+    world.bunkerSupplies.food += yieldFood;
+    world.bunkerSupplies.water += yieldWater;
+    world.bunkerSupplies.scrap += yieldScrap;
+    world.hazards = [];
+    world.crisis = null;
   }
   world.activeCharging = null;
   if (hasPower) {
@@ -658,8 +685,8 @@ export function startNextDay(world: WorldState): {
     }
   }
 
-  // Trigger potential critical bunker repair event!
-  if (!world.crisis) {
+  // Trigger potential critical bunker repair event (only in Ch.1 wasteland days < 49)
+  if (!isCh2 && !isCleanCity && !world.crisis) {
     world.crisis = maybeCreateCrisis(world.day);
   }
 
@@ -693,7 +720,7 @@ export function startNextDay(world: WorldState): {
       c.respawnTimer = 0;
     }
   });
-  world.hazards = createHazards(world.day);
+  world.hazards = isCh2 || isCleanCity ? [] : createHazards(world.day);
   world.projectiles = [];
   world.transitionTimer = 0.28;
   world.platforms.forEach((pl) => {
@@ -704,27 +731,48 @@ export function startNextDay(world: WorldState): {
     }
   });
 
-  // Daily radio airdrop crate somewhere along the highway!
-  const dropZones = [1250, 2180, 3480, 4460, 5880, 6720, 8650, 10850, 12850];
-  const dropX = dropZones[(world.day + Math.floor(Math.random() * dropZones.length)) % dropZones.length];
-  const airdropLootPool: SupplyKind[] = ['MEDKIT', 'RAD_AWAY', 'FOOD', 'FUEL', 'SCRAP'];
-  const extraProtectionPool: SupplyKind[] = ['ARMOR_PLATE', 'RAD_PILLS', 'FILTER_MASK'];
-  const dropSupply = airdropLootPool[world.day % airdropLootPool.length];
-  world.containers.push({
-    id: `airdrop_d${world.day}_${Math.floor(Math.random() * 999)}`,
-    x: dropX,
-    y: GROUND_Y,
-    kind: 'SAFE',
-    rarity: world.day >= 3 ? 'EPIC' : 'RARE',
-    searched: false,
-    rewardSupply: dropSupply,
-    rewardAmount: 3,
-    rewardCaps: 15 + world.day * 3,
-    rewardAmmo: 5,
-    rewardExtraSupply: extraProtectionPool[world.day % extraProtectionPool.length],
-  });
+  // Daily radio airdrop crate somewhere along the highway (Ch.1 only)!
+  let dropX = 1250;
+  if (!isCh2) {
+    const dropZones = [1250, 2180, 3480, 4460, 5880, 6720, 8650, 10850, 12850];
+    dropX = dropZones[(world.day + Math.floor(Math.random() * dropZones.length)) % dropZones.length];
+    const airdropLootPool: SupplyKind[] = ['MEDKIT', 'RAD_AWAY', 'FOOD', 'FUEL', 'SCRAP'];
+    const extraProtectionPool: SupplyKind[] = ['ARMOR_PLATE', 'RAD_PILLS', 'FILTER_MASK'];
+    const dropSupply = airdropLootPool[world.day % airdropLootPool.length];
+    world.containers.push({
+      id: `airdrop_d${world.day}_${Math.floor(Math.random() * 999)}`,
+      x: dropX,
+      y: GROUND_Y,
+      kind: 'SAFE',
+      rarity: world.day >= 3 ? 'EPIC' : 'RARE',
+      searched: false,
+      rewardSupply: dropSupply,
+      rewardAmount: 3,
+      rewardCaps: 20 + world.day * 3,
+      rewardAmmo: 6,
+      rewardExtraSupply: extraProtectionPool[world.day % extraProtectionPool.length],
+    });
+  }
 
-  if (world.crisis) {
+  if (isCh2) {
+    setToast(
+      world,
+      `Desert Day ${world.day}: Civilization Pop ${world.desertPopulation ?? 5} · Settlers delivered daily yield!`,
+      5.5
+    );
+  } else if (world.day === 49) {
+    setToast(
+      world,
+      'Day 49: City 100% Repaired! Radiation & monsters vanished and civilians are returning!',
+      6.0
+    );
+  } else if (world.day >= 50) {
+    setToast(
+      world,
+      `Day ${world.day}: City restored! Meet all Chapter 1 goals in Bunker Command to launch Chapter 2.`,
+      5.5
+    );
+  } else if (world.crisis) {
     setToast(
       world,
       `CRITICAL ALERT: ${world.crisis.title}! Enter the Generator Core door inside the Bunker to repair!`,
@@ -750,9 +798,9 @@ export function startNextDay(world: WorldState): {
 function handleEnemyDefeated(world: WorldState, h: Hazard, bonusAmmo = 0) {
   h.respawnTimer = 65;
   const capDrop =
-    h.kind === 'RAIDER_BRUTE' ? 14 : h.kind === 'ASH_STALKER' ? 10 : 6;
+    h.kind === 'RAIDER_BRUTE' ? 22 : h.kind === 'ASH_STALKER' ? 15 : 10;
   const coreDrop =
-    h.kind === 'RAIDER_BRUTE' ? 3 : h.kind === 'ASH_STALKER' ? 2 : 1;
+    h.kind === 'RAIDER_BRUTE' ? 5 : h.kind === 'ASH_STALKER' ? 3 : 2;
 
   world.caps += capDrop;
   if (bonusAmmo > 0) {
@@ -772,14 +820,14 @@ function handleEnemyDefeated(world: WorldState, h: Hazard, bonusAmmo = 0) {
   });
 
   // Bonus random wasteland resource drop
-  const dropPool: SupplyKind[] = ['FOOD', 'WATER', 'SCRAP', 'MEDKIT', 'FUEL'];
+  const dropPool: SupplyKind[] = ['SCRAP', 'FUEL', 'FOOD', 'WATER', 'MEDKIT'];
   const dropKind = dropPool[Math.floor(Math.random() * dropPool.length)];
   world.supplies.push({
     id: `drop_${Date.now()}_${Math.random()}`,
     x: h.x + h.w / 2 + 16,
     y: h.y + h.h - 14,
     kind: dropKind,
-    amount: 1,
+    amount: 2,
     rarity: h.kind === 'RAIDER_BRUTE' ? 'RARE' : 'UNCOMMON',
     collected: false,
     bobOffset: Math.random() * 4,
@@ -878,6 +926,7 @@ export function stepWorld(
     onRechargeSuit: () => void;
     onSleepBunk: () => void;
     onOpenStoryLog: (storyId?: string) => void;
+    onOpenDesertCiv?: (buildingId?: string) => void;
     onGameOver: (reason: string) => void;
     onVictory: () => void;
   }
@@ -915,8 +964,17 @@ export function stepWorld(
   p.suitMaxCharge = getSuitMaxCharge(world.upgrades);
   p.powerBankMax = getPowerBankMax(world.upgrades);
 
-  // Ambient ash particles
-  if (Math.random() < (world.stormActive ? 0.65 : 0.28)) {
+  const isCh2 = world.chapter === 2;
+  const isCleanCity = !isCh2 && world.day >= 49;
+
+  if (isCleanCity || isCh2) {
+    world.stormActive = false;
+    if (world.hazards.length > 0) world.hazards = [];
+    if (world.crisis) world.crisis = null;
+  }
+
+  // Ambient particles (clean breeze / golden dust in Ch2, ash in Ch1 < 49)
+  if (Math.random() < (isCleanCity ? 0.08 : isCh2 ? 0.16 : world.stormActive ? 0.65 : 0.28)) {
     world.particles.push({
       x: world.cameraX + Math.random() * (viewportWidth + 160),
       y: world.cameraY - 10,
@@ -925,7 +983,11 @@ export function stepWorld(
       size: 1.5 + Math.random() * 2.5,
       life: 6,
       maxLife: 6,
-      color: world.stormActive
+      color: isCh2
+        ? 'rgba(251, 191, 36, 0.3)'
+        : isCleanCity
+        ? 'rgba(167, 243, 208, 0.35)'
+        : world.stormActive
         ? 'rgba(217, 119, 6, 0.55)'
         : 'rgba(226, 221, 213, 0.35)',
       gravity: 0,
@@ -936,10 +998,10 @@ export function stepWorld(
     world.shakeTimer = Math.max(0, world.shakeTimer - clampedDt);
   }
 
-  // Day timer & fallout storm (storm can also trigger a critical bunker failure!)
+  // Day timer & fallout storm (only in Ch.1 before Day 49!)
   if (world.dayTimeLeft > 0) {
     world.dayTimeLeft = Math.max(0, world.dayTimeLeft - clampedDt);
-    if (world.dayTimeLeft === 0 && !world.stormActive) {
+    if (world.dayTimeLeft === 0 && !world.stormActive && !isCleanCity && !isCh2) {
       world.stormActive = true;
       if (!world.crisis && Math.random() < 0.7) {
         world.crisis = {
@@ -1190,7 +1252,10 @@ export function stepWorld(
   const vehRadShield = activeVehicle ? activeVehicle.radShieldBonus : 0;
   let suitProtecting = false;
 
-  if (!p.nearBunker) {
+  if (isCleanCity || isCh2) {
+    suitProtecting = true;
+    p.radiation = Math.max(0, p.radiation - 8 * clampedDt);
+  } else if (!p.nearBunker) {
     if (outfit.usesCharge && p.suitCharge > 0) {
       const stormMult = world.stormActive ? 1.55 : 1.0;
       const vehSave = 1 - vehRadShield * 0.5;
@@ -1777,11 +1842,16 @@ export function stepWorld(
     }
 
     const totalSaved = world.survivors.filter((s) => s.status === 'IN_BUNKER').length;
-    if (totalSaved === world.survivors.length) {
+    if (totalSaved === world.survivors.length && (world.chapter ?? 1) === 1) {
       const ch8 = (world.storyLogs ?? []).find((l) => l.id === 'log_8');
-      if (ch8) ch8.discovered = true;
-      callbacks.onVictory();
-      return;
+      if (ch8 && !ch8.discovered) {
+        ch8.discovered = true;
+        setToast(
+          world,
+          'All 12 survivors rescued! Finish 2+ bunkers, 5 suits, Lv.25 upgrades & Day 50 to launch Chapter 2!',
+          5.5
+        );
+      }
     }
   }
 
@@ -1939,6 +2009,22 @@ export function stepWorld(
             shopId: nearShop.id,
             label: `Enter ${nearShop.name}`,
           };
+        } else if (isCh2) {
+          const nearDesertPlot = (world.desertBuildings ?? []).find(
+            (db) =>
+              Math.abs(p.x - db.x) < 72 &&
+              p.y <= GROUND_Y + 20 &&
+              p.y >= GROUND_Y - 110
+          );
+          if (nearDesertPlot) {
+            interaction = {
+              kind: 'OPEN_DESERT_CIV',
+              buildingId: nearDesertPlot.id,
+              label: nearDesertPlot.built
+                ? `Manage ${nearDesertPlot.name}`
+                : `Build ${nearDesertPlot.name}`,
+            };
+          }
         }
       }
     }
@@ -1983,6 +2069,10 @@ export function stepWorld(
     }
     if (interaction.kind === 'BUILD_BUNKER') {
       callbacks.onOpenBuildBunkerModal(interaction.bunkerId);
+      return;
+    }
+    if (interaction.kind === 'OPEN_DESERT_CIV') {
+      callbacks.onOpenDesertCiv?.(interaction.buildingId);
       return;
     }
     if (interaction.kind === 'ENTER_SHOP') {
@@ -2164,6 +2254,15 @@ export function stepWorld(
         if (c.rewardExtraSupply && space - take > 0) {
           addSupply(world.backpack, c.rewardExtraSupply, 1);
         }
+        const bonusCores =
+          c.kind === 'SAFE' || c.kind === 'TOOL_CHEST'
+            ? c.rarity === 'EPIC'
+              ? 2
+              : 1
+            : 0;
+        if (bonusCores > 0) {
+          world.bunkerSupplies.core = (world.bunkerSupplies.core ?? 0) + bonusCores;
+        }
         world.caps += c.rewardCaps;
         if (c.rewardAmmo) p.ammo += c.rewardAmmo;
 
@@ -2172,6 +2271,7 @@ export function stepWorld(
         if (c.rewardExtraSupply && space - take > 0) {
           unlockedParts.push(`+1 ${c.rewardExtraSupply}`);
         }
+        if (bonusCores > 0) unlockedParts.push(`+${bonusCores} Core${bonusCores > 1 ? 's' : ''}`);
         if (c.rewardAmmo) unlockedParts.push(`+${c.rewardAmmo} Ammo`);
         unlockedParts.push(`+${c.rewardCaps} Caps`);
 
@@ -2285,12 +2385,20 @@ export function buildHudSnapshot(world: WorldState): HudSnapshot {
   const storyLogs = world.storyLogs ?? [];
   const discoveredStoryCount = storyLogs.filter((l) => l.discovered).length;
 
+  const isCh2 = world.chapter === 2;
+  const isCleanCity = !isCh2 && world.day >= 49;
   const extraProtected =
-    (p.filterMaskTimer ?? 0) > 0 || (activeVeh?.radShieldBonus ?? 0) >= 0.5;
+    isCleanCity ||
+    isCh2 ||
+    (p.filterMaskTimer ?? 0) > 0 ||
+    (activeVeh?.radShieldBonus ?? 0) >= 0.5;
+  const desertBuildings = world.desertBuildings ?? [];
+  const desertBuiltCount = desertBuildings.filter((b) => b.built).length;
 
   return {
     scene: world.scene,
-    activeLocationTitle,
+    chapter: world.chapter ?? 1,
+    activeLocationTitle: isCh2 && world.scene === 'TOWN' ? 'Sunstone Desert Settlement' : activeLocationTitle,
     day: world.day,
     dayTimeLeft: world.dayTimeLeft,
     dayDuration: world.dayDuration,
@@ -2333,16 +2441,19 @@ export function buildHudSnapshot(world: WorldState): HudSnapshot {
     maxEscort: getMaxEscort(world.upgrades),
     rescuedCount: rescued.length,
     totalSurvivors: world.survivors.length,
+    desertPopulation: world.desertPopulation ?? 5,
+    desertBuiltCount,
+    desertTotalCount: desertBuildings.length,
     backpack: {...world.backpack},
     bunkerSupplies: {...world.bunkerSupplies},
     backpackCount: sumSupplies(world.backpack),
     backpackCap: getBackpackCap(world.upgrades),
-    districtName: getDistrictName(p.x, p.y),
+    districtName: isCh2 ? 'Sunstone Desert' : getDistrictName(p.x, p.y),
     distanceToBunker: nearestBunkerDist,
     travelMeters: Math.round((world.distanceTraveled ?? 0) / 14),
     lastMessage: world.lastMessage,
-    nearestSurvivorDist: nearestDist,
-    nearestSurvivorDir: nearestDir,
+    nearestSurvivorDist: isCh2 ? null : nearestDist,
+    nearestSurvivorDir: isCh2 ? 0 : nearestDir,
     crisis: world.crisis,
     interaction: world.activeInteraction,
   };
@@ -2365,93 +2476,142 @@ export function renderWorld(
   const camY =
     world.cameraY + (world.shakeTimer > 0 ? (Math.random() - 0.5) * 6 : 0);
 
-  // 1. Sky gradient
-  const stormFactor = world.stormActive
+  const isCh2 = world.chapter === 2;
+  const cityRepair = isCh2 ? 1.0 : Math.min(1.0, Math.max(0, (world.day - 1) / 48));
+
+  // 1. Sky gradient (Desert Sun / Clean Day 49 Blue Sky / Wasteland Dusk)
+  const stormFactor = isCh2 || cityRepair >= 0.99
+    ? 0
+    : world.stormActive
     ? 1
     : Math.max(0, 1 - world.dayTimeLeft / 45);
   const skyGrad = ctx.createLinearGradient(0, 0, 0, viewH);
-  skyGrad.addColorStop(0, stormFactor > 0.5 ? '#1B1612' : '#14171B');
-  skyGrad.addColorStop(0.55, stormFactor > 0.5 ? '#3B2616' : '#262422');
-  skyGrad.addColorStop(1, stormFactor > 0.5 ? '#6B3F19' : '#4A3828');
+  if (isCh2) {
+    skyGrad.addColorStop(0, '#0EA5E9');
+    skyGrad.addColorStop(0.55, '#F59E0B');
+    skyGrad.addColorStop(1, '#FDE68A');
+  } else if (cityRepair >= 0.99) {
+    skyGrad.addColorStop(0, '#0284C7');
+    skyGrad.addColorStop(0.6, '#7DD3FC');
+    skyGrad.addColorStop(1, '#FEF3C7');
+  } else {
+    skyGrad.addColorStop(0, stormFactor > 0.5 ? '#1B1612' : '#14171B');
+    skyGrad.addColorStop(0.55, stormFactor > 0.5 ? '#3B2616' : '#262422');
+    skyGrad.addColorStop(1, stormFactor > 0.5 ? '#6B3F19' : '#4A3828');
+  }
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, viewW, viewH);
+
+  // Sun glow for Desert & Repaired City
+  if (isCh2 || cityRepair >= 0.99) {
+    const sunX = viewW * 0.78;
+    const sunY = viewH * 0.22;
+    const sunGrad = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 95);
+    sunGrad.addColorStop(0, '#FEF08A');
+    sunGrad.addColorStop(0.35, 'rgba(251, 191, 36, 0.5)');
+    sunGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(sunX - 100, sunY - 100, 200, 200);
+    ctx.fillStyle = '#FEF9C3';
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, isCh2 ? 26 : 20, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Underground earth dark background below GROUND_Y
   const groundScreenY = GROUND_Y - camY;
   if (groundScreenY < viewH) {
-    ctx.fillStyle = '#0D0E10';
+    ctx.fillStyle = isCh2 ? '#92400E' : '#0D0E10';
     ctx.fillRect(0, Math.max(0, groundScreenY), viewW, viewH - groundScreenY);
   }
 
-  // Far skyline
-  ctx.fillStyle = '#181A1D';
-  for (let i = 0; i < 28; i++) {
-    const bx = i * 165 - ((camX * 0.18) % 165);
-    const bh = 110 + ((i * 53) % 130);
-    const bw = 90 + ((i * 29) % 55);
-    ctx.fillRect(bx, GROUND_Y - camY * 0.5 - bh, bw, bh + 80);
+  // Far parallax: Desert mesas & dunes OR City skyline
+  if (isCh2) {
+    ctx.fillStyle = '#B45309';
+    for (let i = 0; i < 16; i++) {
+      const dx = i * 240 - ((camX * 0.14) % 240);
+      const dh = 75 + ((i * 41) % 65);
+      ctx.beginPath();
+      ctx.moveTo(dx - 40, GROUND_Y - camY * 0.35 + 20);
+      ctx.quadraticCurveTo(dx + 90, GROUND_Y - camY * 0.35 - dh, dx + 220, GROUND_Y - camY * 0.35 + 20);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#D97706';
+    for (let i = 0; i < 18; i++) {
+      const dx = i * 190 - ((camX * 0.28) % 190);
+      const dh = 40 + ((i * 29) % 45);
+      ctx.beginPath();
+      ctx.moveTo(dx - 30, GROUND_Y - camY * 0.25 + 30);
+      ctx.quadraticCurveTo(dx + 80, GROUND_Y - camY * 0.25 - dh, dx + 190, GROUND_Y - camY * 0.25 + 30);
+      ctx.fill();
+    }
+  } else {
+    ctx.fillStyle = cityRepair >= 0.99 ? '#334155' : '#181A1D';
+    for (let i = 0; i < 28; i++) {
+      const bx = i * 165 - ((camX * 0.18) % 165);
+      const bh = 110 + ((i * 53) % 130);
+      const bw = 90 + ((i * 29) % 55);
+      ctx.fillRect(bx, GROUND_Y - camY * 0.5 - bh, bw, bh + 80);
+    }
   }
 
   ctx.save();
   ctx.translate(-camX, -camY);
 
-  // Underground Subway / Culvert Chambers Backdrop
-  const tunnels = [
-    {x: 660, w: 780, label: 'OUTSKIRTS CULVERT'},
-    {x: 1780, w: 1060, label: 'MAIN ST. SUBWAY'},
-    {x: 4040, w: 1920, label: 'DEEP METRO TUNNEL'},
-    {x: 8360, w: 1640, label: 'TOLLWAY TRANSIT TUBE'},
-    {x: 11110, w: 1700, label: 'DAM SERVICE TUNNEL'},
-  ];
-  for (const t of tunnels) {
-    if (t.x + t.w < camX - 60 || t.x > camX + viewW + 60) continue;
-    ctx.fillStyle = '#14171B';
-    ctx.fillRect(t.x, GROUND_Y + 26, t.w, TUNNEL_FLOOR_Y - GROUND_Y - 26);
-    ctx.strokeStyle = '#262B33';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(t.x, GROUND_Y + 26, t.w, TUNNEL_FLOOR_Y - GROUND_Y - 26);
-    // Tunnel support pillars & dim lights
-    for (let px = t.x + 80; px < t.x + t.w - 40; px += 180) {
-      ctx.fillStyle = '#20242A';
-      ctx.fillRect(px, GROUND_Y + 26, 12, TUNNEL_FLOOR_Y - GROUND_Y - 26);
-      ctx.fillStyle = '#FBBF24';
-      ctx.fillRect(px + 2, GROUND_Y + 34, 8, 5);
-      const tg = ctx.createRadialGradient(px + 6, GROUND_Y + 38, 4, px + 6, GROUND_Y + 80, 95);
-      tg.addColorStop(0, 'rgba(251, 191, 36, 0.16)');
-      tg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = tg;
-      ctx.fillRect(px - 80, GROUND_Y + 26, 170, 170);
+  if (!isCh2) {
+    // Underground Subway / Culvert Chambers Backdrop
+    const tunnels = [
+      {x: 660, w: 780, label: 'OUTSKIRTS CULVERT'},
+      {x: 1780, w: 1060, label: 'MAIN ST. SUBWAY'},
+      {x: 4040, w: 1920, label: 'DEEP METRO TUNNEL'},
+      {x: 8360, w: 1640, label: 'TOLLWAY TRANSIT TUBE'},
+      {x: 11110, w: 1700, label: 'DAM SERVICE TUNNEL'},
+    ];
+    for (const t of tunnels) {
+      if (t.x + t.w < camX - 60 || t.x > camX + viewW + 60) continue;
+      ctx.fillStyle = '#14171B';
+      ctx.fillRect(t.x, GROUND_Y + 26, t.w, TUNNEL_FLOOR_Y - GROUND_Y - 26);
+      ctx.strokeStyle = '#262B33';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(t.x, GROUND_Y + 26, t.w, TUNNEL_FLOOR_Y - GROUND_Y - 26);
+      for (let px = t.x + 80; px < t.x + t.w - 40; px += 180) {
+        ctx.fillStyle = '#20242A';
+        ctx.fillRect(px, GROUND_Y + 26, 12, TUNNEL_FLOOR_Y - GROUND_Y - 26);
+        ctx.fillStyle = '#FBBF24';
+        ctx.fillRect(px + 2, GROUND_Y + 34, 8, 5);
+        const tg = ctx.createRadialGradient(px + 6, GROUND_Y + 38, 4, px + 6, GROUND_Y + 80, 95);
+        tg.addColorStop(0, 'rgba(251, 191, 36, 0.16)');
+        tg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = tg;
+        ctx.fillRect(px - 80, GROUND_Y + 26, 170, 170);
+      }
+      ctx.fillStyle = '#64748B';
+      ctx.font = '700 10px "Barlow Condensed", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(t.label, t.x + 24, GROUND_Y + 46);
     }
-    ctx.fillStyle = '#64748B';
-    ctx.font = '700 10px "Barlow Condensed", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(t.label, t.x + 24, GROUND_Y + 46);
-  }
 
-  // Glowing Subway Ladder Access Portals (Surface <-> Tunnel)
-  for (const sp of SUBWAY_PORTALS) {
-    if (sp.x < camX - 80 || sp.x > camX + viewW + 80) continue;
-    // Vertical steel ladder shaft
-    ctx.strokeStyle = '#38BDF8';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(sp.x - 9, GROUND_Y + 4);
-    ctx.lineTo(sp.x - 9, TUNNEL_FLOOR_Y);
-    ctx.moveTo(sp.x + 9, GROUND_Y + 4);
-    ctx.lineTo(sp.x + 9, TUNNEL_FLOOR_Y);
-    ctx.stroke();
-    for (let ry = GROUND_Y + 18; ry < TUNNEL_FLOOR_Y; ry += 18) {
+    // Glowing Subway Ladder Access Portals (Surface <-> Tunnel)
+    for (const sp of SUBWAY_PORTALS) {
+      if (sp.x < camX - 80 || sp.x > camX + viewW + 80) continue;
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(sp.x - 9, ry);
-      ctx.lineTo(sp.x + 9, ry);
+      ctx.moveTo(sp.x - 9, GROUND_Y + 4);
+      ctx.lineTo(sp.x - 9, TUNNEL_FLOOR_Y);
+      ctx.moveTo(sp.x + 9, GROUND_Y + 4);
+      ctx.lineTo(sp.x + 9, TUNNEL_FLOOR_Y);
       ctx.stroke();
+      for (let ry = GROUND_Y + 18; ry < TUNNEL_FLOOR_Y; ry += 18) {
+        ctx.beginPath();
+        ctx.moveTo(sp.x - 9, ry);
+        ctx.lineTo(sp.x + 9, ry);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.fillRect(sp.x - 18, GROUND_Y - 4, 36, 6);
     }
-    // Surface hatch rim
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
-    ctx.fillRect(sp.x - 18, GROUND_Y - 4, 36, 6);
   }
-
-  const cityRepair = Math.min(1.0, Math.max(0, (world.day - 1) / 499));
 
   // Town Props
   for (const prop of world.props) {
@@ -2720,20 +2880,117 @@ export function renderWorld(
     }
   }
 
+  // Desert Cacti & Civilization Buildings (Chapter 2)
+  if (isCh2) {
+    for (let cx = 140; cx < world.worldWidth - 150; cx += 280) {
+      if (cx < camX - 80 || cx > camX + viewW + 80) continue;
+      ctx.fillStyle = '#15803D';
+      ctx.fillRect(cx - 5, GROUND_Y - 42, 10, 42);
+      ctx.fillRect(cx - 15, GROUND_Y - 30, 10, 6);
+      ctx.fillRect(cx - 15, GROUND_Y - 38, 6, 12);
+      ctx.fillRect(cx + 5, GROUND_Y - 24, 10, 6);
+      ctx.fillRect(cx + 9, GROUND_Y - 34, 6, 14);
+    }
+
+    for (const db of world.desertBuildings ?? []) {
+      if (db.x < camX - 180 || db.x > camX + viewW + 180) continue;
+      if (db.built) {
+        const bw = db.kind === 'CITADEL_HALL' ? 190 : 124;
+        const bh = db.kind === 'CITADEL_HALL' ? 155 : db.kind === 'WATCHTOWER' ? 140 : 95;
+        const bx = db.x - bw / 2;
+        const by = GROUND_Y - bh;
+
+        // Sandstone structure base
+        ctx.fillStyle =
+          db.kind === 'SOLAR_ARRAY'
+            ? '#1E293B'
+            : db.kind === 'DESERT_FARM'
+            ? '#065F46'
+            : db.kind === 'BAZAAR'
+            ? '#9A3412'
+            : '#D97706';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = '#FDE68A';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, by, bw, bh);
+
+        // Architectural roof / details
+        if (db.kind === 'SOLAR_ARRAY') {
+          ctx.fillStyle = '#0284C7';
+          ctx.fillRect(bx - 10, by - 14, bw + 20, 18);
+        } else if (db.kind === 'WATER_CONDENSER') {
+          ctx.fillStyle = '#38BDF8';
+          ctx.beginPath();
+          ctx.arc(db.x, by, 26, Math.PI, 0);
+          ctx.fill();
+        } else if (db.kind === 'DESERT_FARM') {
+          ctx.fillStyle = '#34D399';
+          ctx.beginPath();
+          ctx.arc(db.x, by + 18, 42, Math.PI, 0);
+          ctx.fill();
+        } else if (db.kind === 'CITADEL_HALL') {
+          ctx.fillStyle = '#FBBF24';
+          ctx.beginPath();
+          ctx.arc(db.x, by, 44, Math.PI, 0);
+          ctx.fill();
+        }
+
+        // Doorway & Sign
+        ctx.fillStyle = '#451A03';
+        ctx.fillRect(db.x - 16, GROUND_Y - 46, 32, 46);
+        ctx.fillStyle = '#111315';
+        ctx.fillRect(db.x - 68, by - 24, 136, 18);
+        ctx.fillStyle = '#FDE68A';
+        ctx.font = '700 10px "Barlow Condensed", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${db.name.toUpperCase()} LV.${db.level}`, db.x, by - 11);
+
+        // Walking desert settler near each built building
+        const sx = db.x + Math.sin(now * 1.4 + db.x) * 38;
+        ctx.fillStyle = '#F59E0B';
+        ctx.fillRect(sx - 6, GROUND_Y - 28, 12, 18);
+        ctx.fillStyle = '#FDE68A';
+        ctx.fillRect(sx - 5, GROUND_Y - 38, 10, 10);
+      } else {
+        // Unbuilt Desert Construction Plot
+        ctx.fillStyle = 'rgba(217, 119, 6, 0.25)';
+        ctx.fillRect(db.x - 54, GROUND_Y - 12, 108, 12);
+        ctx.strokeStyle = '#FBBF24';
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(db.x - 48, GROUND_Y - 64, 96, 52);
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#FEF3C7';
+        ctx.font = '700 10px "Barlow Condensed", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(db.name.toUpperCase(), db.x, GROUND_Y - 42);
+        ctx.fillStyle = '#FDE68A';
+        ctx.font = '600 9px "JetBrains Mono", monospace';
+        ctx.fillText(`${db.scrapCost}S · ${db.fuelCost}F · ${db.capsCost}c`, db.x, GROUND_Y - 24);
+      }
+    }
+  }
+
   // Platforms
   for (const pl of world.platforms) {
     if (pl.crumbled) continue;
     if (pl.x + pl.w < camX - 40 || pl.x > camX + viewW + 40) continue;
 
     if (pl.kind === 'GROUND' || pl.kind === 'TUNNEL') {
-      ctx.fillStyle = pl.kind === 'TUNNEL' ? '#1A1E24' : '#1D2024';
-      ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
-      ctx.fillStyle = '#333840';
-      ctx.fillRect(pl.x, pl.y, pl.w, 8);
+      if (isCh2) {
+        ctx.fillStyle = '#B45309';
+        ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+        ctx.fillStyle = '#F59E0B';
+        ctx.fillRect(pl.x, pl.y, pl.w, 10);
+      } else {
+        ctx.fillStyle = pl.kind === 'TUNNEL' ? '#1A1E24' : '#1D2024';
+        ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+        ctx.fillStyle = cityRepair >= 0.99 && pl.kind === 'GROUND' ? '#16A34A' : '#333840';
+        ctx.fillRect(pl.x, pl.y, pl.w, 8);
+      }
     } else if (pl.kind === 'CONCRETE') {
-      ctx.fillStyle = '#373D45';
+      ctx.fillStyle = isCh2 ? '#92400E' : '#373D45';
       ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
-      ctx.fillStyle = '#525A65';
+      ctx.fillStyle = isCh2 ? '#D97706' : '#525A65';
       ctx.fillRect(pl.x, pl.y, pl.w, 4);
     } else if (pl.kind === 'CRUMBLE') {
       const shakeX = pl.crumbleTimer ? (Math.random() - 0.5) * 4 : 0;
@@ -2743,9 +3000,9 @@ export function renderWorld(
       ctx.fillStyle = '#6B7280';
       ctx.fillRect(pl.x, pl.y, pl.w, 6);
     } else {
-      ctx.fillStyle = '#4B5563';
+      ctx.fillStyle = isCh2 ? '#D97706' : '#4B5563';
       ctx.fillRect(pl.x, pl.y, pl.w, 6);
-      ctx.fillStyle = '#2D3238';
+      ctx.fillStyle = isCh2 ? '#78350F' : '#2D3238';
       ctx.fillRect(pl.x, pl.y + 6, pl.w, 6);
     }
   }
@@ -2886,6 +3143,29 @@ export function renderWorld(
     ctx.beginPath();
     ctx.arc(pr.x, pr.y, pr.radius, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // Peaceful Civilians strolling in Repaired City (Day 49+)
+  if (!isCh2 && cityRepair >= 0.99) {
+    const civColors = ['#38BDF8', '#34D399', '#F472B6', '#FBBF24', '#A78BFA', '#FB923C'];
+    for (let cx = 260; cx < 13600; cx += 340) {
+      const walkX = cx + Math.sin(now * 1.1 + cx * 0.01) * 75;
+      if (walkX < camX - 40 || walkX > camX + viewW + 40) continue;
+      const col = civColors[Math.floor(cx / 340) % civColors.length];
+      ctx.fillStyle = col;
+      ctx.fillRect(walkX - 7, GROUND_Y - 26, 14, 18);
+      ctx.fillStyle = '#F3D2B3';
+      ctx.fillRect(walkX - 5, GROUND_Y - 37, 10, 11);
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(walkX - 5, GROUND_Y - 8, 4, 8);
+      ctx.fillRect(walkX + 1, GROUND_Y - 8, 4, 8);
+      if (Math.sin(now * 2.2 + cx) > 0.85) {
+        ctx.fillStyle = '#A7F3D0';
+        ctx.font = '700 9px "Barlow Condensed", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('CLEAR SKIES!', walkX, GROUND_Y - 44);
+      }
+    }
   }
 
   // Survivors
