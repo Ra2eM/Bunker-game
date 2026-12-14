@@ -332,6 +332,32 @@ export interface Player {
   suitCharges: Record<OutfitId, number>;
   powerBankInBunker?: boolean;
   sleepCooldownTimer?: number;
+  dodgeTimer?: number;
+  equipmentCondition?: number; // 0 to 100 equipment wear condition
+}
+
+export interface BossEntity {
+  id: string;
+  name: string;
+  title: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  hp: number;
+  maxHp: number;
+  facing: 1 | -1;
+  attackCooldown: number;
+  specialTimer: number;
+  active: boolean;
+  defeated: boolean;
+}
+
+export interface BunkerPowerGrid {
+  lifeSupport: boolean;
+  defenses: boolean;
+  hydroponics: boolean;
+  chargers: boolean;
 }
 
 export interface Upgrades {
@@ -549,6 +575,8 @@ export interface WorldState {
   activeCharging?: ActiveChargingState | null;
   interior: InteriorState;
   crisis: BunkerCrisis | null;
+  boss?: BossEntity | null;
+  bunkerPowerGrid?: BunkerPowerGrid;
   caps: number;
   player: Player;
   platforms: Platform[];

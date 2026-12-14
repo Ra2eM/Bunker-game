@@ -2661,6 +2661,44 @@ export function ensureWorldDefaults(world: WorldState): WorldState {
     };
   }
   world.player.powerBankInBunker = world.player.powerBankInBunker ?? false;
+  world.player.equipmentCondition = world.player.equipmentCondition ?? 100;
+  world.bunkerPowerGrid = world.bunkerPowerGrid ?? {
+    lifeSupport: true,
+    defenses: true,
+    hydroponics: true,
+    chargers: true,
+  };
+  world.boss = world.boss ?? (world.chapter === 2 ? {
+    id: 'boss_drake',
+    name: 'Desert Sand Drake',
+    title: 'Apex Dune Guardian',
+    x: 4800,
+    y: GROUND_Y - 58,
+    w: 78,
+    h: 58,
+    hp: 120,
+    maxHp: 120,
+    facing: -1,
+    attackCooldown: 2.5,
+    specialTimer: 0,
+    active: false,
+    defeated: false,
+  } : {
+    id: 'boss_colossus',
+    name: 'Wasteland Colossus',
+    title: 'Crater Rail Guardian',
+    x: 7300,
+    y: GROUND_Y - 70,
+    w: 68,
+    h: 70,
+    hp: 150,
+    maxHp: 150,
+    facing: -1,
+    attackCooldown: 2.0,
+    specialTimer: 0,
+    active: false,
+    defeated: false,
+  });
 
   world.backpack.core = world.backpack.core ?? 0;
   world.backpack.armorPlate = world.backpack.armorPlate ?? 0;
@@ -2700,10 +2738,10 @@ export function ensureWorldDefaults(world: WorldState): WorldState {
     };
 
     mergeById(world.bunkers, createInitialBunkers());
-    mergeById(world.chargeStations, createChargeStations());
-    mergeById(world.vehicles, createVehicles());
-    mergeById(world.structures, createMapStructures());
-    mergeById(world.storyLogs, createStoryLogs());
+    mergeById(world.chargeStations ?? (world.chargeStations = []), createChargeStations());
+    mergeById(world.vehicles ?? (world.vehicles = []), createVehicles());
+    mergeById(world.structures ?? (world.structures = []), createMapStructures());
+    mergeById(world.storyLogs ?? (world.storyLogs = []), createStoryLogs());
     mergeById(world.containers, createLootContainers());
     mergeById(world.supplies, createSupplyNodes());
     mergeById(world.hazards, createHazards(world.day));

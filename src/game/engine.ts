@@ -1469,7 +1469,18 @@ export function stepWorld(
     );
     const maxSpeed = baseMoveSpeed * stamRes.speedMultiplier;
 
-    if (moveDir !== 0) {
+    if ((p.dodgeTimer ?? 0) > 0) {
+      p.dodgeTimer = Math.max(0, (p.dodgeTimer ?? 0) - clampedDt);
+      p.vx = p.facing * 520;
+      p.invulnTimer = 0.1;
+    } else if (input.sprint && input.jumpJustPressed && p.onGround) {
+      p.dodgeTimer = 0.32;
+      p.invulnTimer = 0.35;
+      p.facing = (moveDir !== 0 ? Math.sign(moveDir) : p.facing) as 1 | -1;
+      p.vx = p.facing * 520;
+      sound.playJump(false);
+      spawnParticles(world, p.x + p.w / 2, p.y + p.h, 8, '#38BDF8', 90, 100);
+    } else if (moveDir !== 0) {
       p.facing = moveDir > 0 ? 1 : -1;
       p.vx += moveDir * 2200 * clampedDt;
       if (Math.abs(p.vx) > maxSpeed) p.vx = Math.sign(p.vx) * maxSpeed;
@@ -1984,6 +1995,60 @@ export function stepWorld(
           }
           addFloatingText(world, p.x + p.w / 2, p.y - 10, `-${dmg} HP`, '#EF4444');
         }
+      }
+    }
+  }
+
+  // Boss Encounter AI & Combat System
+  if (world.boss && !world.boss.defeated) {
+    const boss = world.boss;
+    const distToBoss = Math.abs((p.x + p.w / 2) - (boss.x + boss.w / 2));
+    if (distToBoss < 450) {
+      boss.active = true;
+      boss.facing = p.x >= boss.x ? 1 : -1;
+      boss.attackCooldown -= clampedDt;
+      if (boss.attackCooldown <= 0) {
+        boss.attackCooldown = 2.0;
+        world.projectiles.push({
+          x: boss.x + boss.w / 2,
+          y: boss.y + boss.h - 15,
+          vx: boss.facing * 360,
+          vy: -20,
+          damage: 24,
+          life: 1.5,
+          fromPlayer: false,
+          color: '#EF4444',
+          radius: 7,
+        });
+        sound.playAttack();
+      }
+
+      if (
+        (meleeActive || p.attackTimer > 0.1) &&
+        aabb(atkX, atkY, meleeReach, p.h, boss.x, boss.y, boss.w, boss.h)
+      ) {
+        const bossDmg = meleeDmg * 1.5;
+        boss.hp -= bossDmg;
+        sound.playHitEnemy();
+        spawnParticles(world, boss.x + boss.w / 2, boss.y + boss.h / 2, 12, '#EF4444', 130, 220);
+        addFloatingText(world, boss.x + boss.w / 2, boss.y - 14, `BOSS -${Math.round(bossDmg)}`, '#EF4444');
+        if (boss.hp <= 0) {
+          boss.defeated = true;
+          boss.active = false;
+          world.caps += 85;
+          world.bunkerSupplies.core = (world.bunkerSupplies.core ?? 0) + 6;
+          sound.playBunkerDoor();
+          setToast(world, `VICTORY! Defeated ${boss.name}! Rewards: +85 Caps & +6 Villain Cores!`, 6.0);
+        }
+      }
+
+      if (p.invulnTimer <= 0 && aabb(p.x, p.y, p.w, p.h, boss.x, boss.y, boss.w, boss.h)) {
+        const dmg = applyPlayerDamage(world, 28);
+        p.invulnTimer = 1.1;
+        p.vy = -320;
+        world.shakeTimer = 0.3;
+        sound.playHurt();
+        addFloatingText(world, p.x + p.w / 2, p.y - 12, `BOSS HIT -${dmg}`, '#EF4444');
       }
     }
   }
