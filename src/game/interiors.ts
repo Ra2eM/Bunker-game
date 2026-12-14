@@ -90,12 +90,14 @@ export function getSurvivorAssignedRoom(survivorId: string): BunkerRoomId {
     case 'surv_1':
     case 'surv_4':
     case 'surv_7':
+    case 'surv_11':
       return 'MEDBAY';
     case 'surv_3':
     case 'surv_6':
       return 'CAFETERIA';
     case 'surv_5':
     case 'surv_10':
+    case 'surv_12':
       return 'GENERATOR';
     case 'surv_2':
     case 'surv_9':
@@ -124,8 +126,22 @@ export function getBunkerRoomTitle(room: BunkerRoomId): string {
 }
 
 export function enterBunkerScene(world: WorldState, bunkerId: string) {
-  world.returnTownX = world.player.x;
-  world.returnTownY = world.player.y;
+  const targetBunker = world.bunkers.find((b) => b.id === bunkerId);
+  if (
+    world.scene === 'TOWN' &&
+    targetBunker &&
+    Math.abs(world.player.x - targetBunker.x) < 160
+  ) {
+    world.returnTownX = world.player.x;
+    world.returnTownY = world.player.y;
+  } else if (targetBunker) {
+    world.returnTownX = targetBunker.x + 55;
+    world.returnTownY = GROUND_Y - world.player.h;
+    world.player.x = world.returnTownX;
+    world.player.y = world.returnTownY;
+    world.player.vx = 0;
+    world.player.vy = 0;
+  }
   world.scene = 'BUNKER_INTERIOR';
   world.activeBunkerId = bunkerId;
   world.activeShopId = null;

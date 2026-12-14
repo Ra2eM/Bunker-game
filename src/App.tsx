@@ -103,8 +103,10 @@ export default function App() {
     left: false,
     right: false,
     jump: false,
+    down: false,
     sprint: false,
     jumpJustPressed: false,
+    downJustPressed: false,
     attackJustPressed: false,
     interactJustPressed: false,
   });
@@ -421,6 +423,11 @@ export default function App() {
         inp.jump = true;
         e.preventDefault();
       }
+      if (code === 'ArrowDown' || code === 'KeyS') {
+        if (!inp.down) inp.downJustPressed = true;
+        inp.down = true;
+        e.preventDefault();
+      }
       if (code === 'KeyF' || code === 'KeyJ' || code === 'Enter') {
         inp.attackJustPressed = true;
       }
@@ -469,6 +476,9 @@ export default function App() {
       }
       if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW') {
         inp.jump = false;
+      }
+      if (code === 'ArrowDown' || code === 'KeyS') {
+        inp.down = false;
       }
     };
 
@@ -570,6 +580,7 @@ export default function App() {
           });
 
           inputRef.current.jumpJustPressed = false;
+          inputRef.current.downJustPressed = false;
           inputRef.current.attackJustPressed = false;
           inputRef.current.interactJustPressed = false;
 
@@ -677,16 +688,31 @@ export default function App() {
       if (lvl >= 3) return;
       const scrapCost = 2 + lvl * 2;
       const fuelCost = 1 + lvl;
+      const coreCost = 1 + lvl * 2;
+      const totalCores = (w.bunkerSupplies.core ?? 0) + (w.backpack.core ?? 0);
       if (
         w.bunkerSupplies.scrap >= scrapCost &&
-        w.bunkerSupplies.fuel >= fuelCost
+        w.bunkerSupplies.fuel >= fuelCost &&
+        totalCores >= coreCost
       ) {
         w.bunkerSupplies.scrap -= scrapCost;
         w.bunkerSupplies.fuel -= fuelCost;
+        const fromBunker = Math.min(w.bunkerSupplies.core ?? 0, coreCost);
+        w.bunkerSupplies.core = (w.bunkerSupplies.core ?? 0) - fromBunker;
+        const remCore = coreCost - fromBunker;
+        if (remCore > 0) {
+          w.backpack.core = Math.max(0, (w.backpack.core ?? 0) - remCore);
+        }
         w.upgrades[key] = lvl + 1;
         w.player.suitMaxCharge = getSuitMaxCharge(w.upgrades);
         w.player.powerBankMax = getPowerBankMax(w.upgrades);
         sound.playBunkerDoor();
+      } else {
+        setToast(
+          w,
+          `Need ${scrapCost} Scrap, ${fuelCost} Fuel & ${coreCost} Villain Core${coreCost > 1 ? 's' : ''} (dropped by defeated enemies).`,
+          3.4
+        );
       }
     });
 
@@ -908,6 +934,16 @@ export default function App() {
           msg = `${s.name} boosted Suit Charge +45 & added +2 Fuel!`;
           break;
         }
+        case 'surv_11': // Lena - Detox Chemist
+          w.bunkerSupplies.radAway += 2;
+          w.backpack.radPills = (w.backpack.radPills ?? 0) + 1;
+          msg = `${s.name} mixed +2 Rad-Away & +1 Iodine Rad-Pills!`;
+          break;
+        case 'surv_12': // Gabe - Dam Warden
+          w.bunkerSupplies.core = (w.bunkerSupplies.core ?? 0) + 1;
+          w.bunkerSupplies.scrap += 2;
+          msg = `${s.name} shared +1 Villain Core & +2 Scrap!`;
+          break;
         default:
           w.caps += 5;
           msg = `${s.name} gave you +5 Caps.`;
@@ -1056,6 +1092,11 @@ export default function App() {
             w.backpack.filterMask = (w.backpack.filterMask ?? 0) - 1;
           }
           break;
+        case 'CORE':
+          if ((w.backpack.core ?? 0) > 0) {
+            w.backpack.core = (w.backpack.core ?? 0) - 1;
+          }
+          break;
       }
     });
 
@@ -1182,6 +1223,15 @@ export default function App() {
       site.built = true;
       setToast(w, `${site.name} constructed! Stepping inside...`, 4.5);
       enterBunkerScene(w, site.id);
+      setScreen('PLAYING');
+    });
+
+  const handleTravelToBunker = (bunkerId: string) =>
+    mutateWorld((w) => {
+      const target = w.bunkers.find((b) => b.id === bunkerId && b.built);
+      if (!target) return;
+      enterBunkerScene(w, target.id);
+      setToast(w, `Fast-traveled via tunnel express to ${target.name}!`, 3.2);
       setScreen('PLAYING');
     });
 
@@ -1401,6 +1451,7 @@ export default function App() {
               }}
               onOpenStory={() => openStoryArchive(null)}
               onUpgrade={handleUpgrade}
+              onTravelToBunker={handleTravelToBunker}
               onStartNextDay={handleStartNextDay}
               onExitBunker={() => setScreen('PLAYING')}
             />
@@ -1444,7 +1495,8 @@ export default function App() {
                         <span>Radiation: {hud.radiation}%</span>
                         <span>Suit: {hud.wearingSuit ? `${hud.suitCharge}/${hud.suitMaxCharge}` : 'OFF'}</span>
                         <span>Bank: {hud.powerBankCharge}/{hud.powerBankMax}</span>
-                        <span>Logs: {hud.discoveredStoryCount}/{hud.totalStoryCount}</span>
+                        <span>Cores: {(worldRef.current.bunkerSupplies.core ?? 0) + (worldRef.current.backpack.core ?? 0)}</span>
+                        <span>Travel: {hud.travelMeters >= 1000 ? `${(hud.travelMeters / 1000).toFixed(1)}km` : `${hud.travelMeters}m`}</span>
                         <span>Saved: {hud.rescuedCount}/{hud.totalSurvivors}</span>
                       </div>
                     </div>
@@ -1457,16 +1509,16 @@ export default function App() {
                         <span>Move: A / D or Arrows</span>
                         <span>Run: Shift (drains stamina)</span>
                         <span>Jump / Exit Ride: Space / W</span>
+                        <span>Drop Through Grate: S / ↓</span>
                         <span>Attack / Fire: F / J</span>
-                        <span>Interact / Ride / Charge: E</span>
+                        <span>Subway / Interact / Ride: E</span>
                         <span>Suit On/Off (Bunker): V</span>
                         <span>Power Bank Transfer: R</span>
                         <span>Story Archive: L</span>
-                        <span>Swap Weapon: Q</span>
-                        <span>Backpack: B / I</span>
+                        <span>Swap Weapon / Bag: Q / B</span>
                       </div>
                       <p className="text-[11px] text-[#9CA3AF] pt-1 border-t border-white/10">
-                        Plug in your Power Bank (R) on long runs, recharge Suits & Electric Transports at Map Charge Stations, and check terminals for Ashford Valley story logs.
+                        Use Subway Ladders (E) or press S/↓ on grates to descend underground, harvest Villain Cores from defeated enemies for upgrades, and travel across built Bunkers.
                       </p>
                     </div>
                   </div>

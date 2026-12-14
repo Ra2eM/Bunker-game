@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   BatteryCharging,
   BookOpen,
+  Compass,
+  Cpu,
   Droplets,
   Flame,
   HeartPulse,
@@ -31,16 +33,18 @@ interface BunkerModalProps {
   onOpenWardrobe: () => void;
   onOpenStory: () => void;
   onUpgrade: (key: keyof Upgrades) => void;
+  onTravelToBunker: (bunkerId: string) => void;
   onStartNextDay: () => void;
   onExitBunker: () => void;
 }
 
 const BUNKER_ART = '/src/assets/images/bunker_interior_panel_1797172128248.jpg';
 
-function getUpgradeCost(level: number): {scrap: number; fuel: number} {
+function getUpgradeCost(level: number): {scrap: number; fuel: number; core: number} {
   return {
     scrap: 2 + level * 2,
     fuel: 1 + level,
+    core: 1 + level * 2,
   };
 }
 
@@ -59,6 +63,7 @@ export function BunkerModal({
   onOpenWardrobe,
   onOpenStory,
   onUpgrade,
+  onTravelToBunker,
   onStartNextDay,
   onExitBunker,
 }: BunkerModalProps) {
@@ -69,6 +74,8 @@ export function BunkerModal({
   const missing = world.survivors.filter((s) => s.status !== 'IN_BUNKER');
   const sup = world.bunkerSupplies;
   const pack = world.backpack;
+  const totalCores = (sup.core ?? 0) + (pack.core ?? 0);
+  const builtBunkers = world.bunkers.filter((b) => b.built);
   const suitMax = getSuitMaxCharge(world.upgrades);
   const bankMax = getPowerBankMax(world.upgrades);
 
@@ -190,6 +197,9 @@ export function BunkerModal({
               <span className="flex items-center gap-1 text-slate-300">
                 <Wrench className="w-3.5 h-3.5" /> Scrap {sup.scrap}
               </span>
+              <span className="flex items-center gap-1 text-purple-300">
+                <Cpu className="w-3.5 h-3.5" /> Cores {totalCores}
+              </span>
             </div>
           </div>
         </div>
@@ -245,6 +255,33 @@ export function BunkerModal({
             Story Logs
           </button>
         </div>
+
+        {builtBunkers.length > 1 && (
+          <div className="px-3 sm:px-5 py-1.5 border-b border-white/10 bg-[#131619] flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-emerald-300 flex items-center gap-1 mr-1 whitespace-nowrap">
+              <Compass className="w-3.5 h-3.5" />
+              Bunker Express:
+            </span>
+            {builtBunkers.map((b) => {
+              const isCurrent = b.id === world.activeBunkerId;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  disabled={isCurrent}
+                  onClick={() => onTravelToBunker(b.id)}
+                  className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-semibold border transition whitespace-nowrap ${
+                    isCurrent
+                      ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200'
+                      : 'bg-white/5 hover:bg-emerald-500/15 border-white/15 text-[#E2DDD5]'
+                  }`}
+                >
+                  {b.name} {isCurrent ? '(Here)' : ''}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Navigation tabs + quick actions */}
         <div className="px-3 sm:px-5 py-2.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 bg-[#14171A]">
@@ -466,47 +503,60 @@ export function BunkerModal({
               )}
             </>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {upgradeItems.map((u) => {
-                const maxed = u.level >= 3;
-                const cost = getUpgradeCost(u.level);
-                const canAfford =
-                  !maxed && sup.scrap >= cost.scrap && sup.fuel >= cost.fuel;
-                return (
-                  <div
-                    key={u.key}
-                    className="bg-[#14171A] border border-white/10 rounded-xl p-3.5 flex flex-col justify-between gap-3"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-semibold text-[#F3EFE6]">
-                          {u.name}
-                        </h3>
-                        <span className="font-mono-tabular text-xs text-amber-400">
-                          Lv {u.level}/3
-                        </span>
+            <div className="space-y-3">
+              <div className="rounded-xl bg-purple-500/10 border border-purple-400/30 px-3 py-2 text-xs text-purple-200 flex items-center justify-between gap-2">
+                <span>
+                  Defeat wasteland hounds, stalkers, spitters, raiders, and tunnel crawlers to harvest Villain Cores for upgrades.
+                </span>
+                <span className="font-mono-tabular font-bold text-purple-300 shrink-0">
+                  {totalCores} Cores
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {upgradeItems.map((u) => {
+                  const maxed = u.level >= 3;
+                  const cost = getUpgradeCost(u.level);
+                  const canAfford =
+                    !maxed &&
+                    sup.scrap >= cost.scrap &&
+                    sup.fuel >= cost.fuel &&
+                    totalCores >= cost.core;
+                  return (
+                    <div
+                      key={u.key}
+                      className="bg-[#14171A] border border-white/10 rounded-xl p-3.5 flex flex-col justify-between gap-3"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-sm font-semibold text-[#F3EFE6]">
+                            {u.name}
+                          </h3>
+                          <span className="font-mono-tabular text-xs text-amber-400">
+                            Lv {u.level}/3
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#9CA3AF] mt-1">{u.desc}</p>
                       </div>
-                      <p className="text-xs text-[#9CA3AF] mt-1">{u.desc}</p>
-                    </div>
 
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-tabular text-xs text-[#D6CFC2]">
-                        {maxed
-                          ? 'Maximum Level'
-                          : `Cost: ${cost.scrap} Scrap · ${cost.fuel} Fuel`}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={!canAfford}
-                        onClick={() => onUpgrade(u.key)}
-                        className="min-h-[38px] px-3.5 rounded-lg bg-amber-500 text-[#111315] hover:bg-amber-400 disabled:bg-white/10 disabled:text-white/35 text-xs font-semibold transition whitespace-nowrap"
-                      >
-                        {maxed ? 'Maxed' : 'Upgrade'}
-                      </button>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono-tabular text-xs text-[#D6CFC2]">
+                          {maxed
+                            ? 'Maximum Level'
+                            : `Cost: ${cost.scrap} Scrap · ${cost.fuel} Fuel · ${cost.core} Core${cost.core > 1 ? 's' : ''}`}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!canAfford}
+                          onClick={() => onUpgrade(u.key)}
+                          className="min-h-[38px] px-3.5 rounded-lg bg-amber-500 text-[#111315] hover:bg-amber-400 disabled:bg-white/10 disabled:text-white/35 text-xs font-semibold transition whitespace-nowrap"
+                        >
+                          {maxed ? 'Maxed' : 'Upgrade'}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

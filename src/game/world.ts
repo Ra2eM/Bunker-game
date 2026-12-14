@@ -17,23 +17,98 @@ import {
   WorldState,
 } from './types';
 
-export const WORLD_WIDTH = 8000;
+export const WORLD_WIDTH = 14000;
 export const GROUND_Y = 460;
 export const TUNNEL_FLOOR_Y = 615;
 export const BUNKER_X = 160;
 export const BUNKER_Y = GROUND_Y;
 export const DAY_DURATION = 160;
 
+export interface SubwayPortal {
+  id: string;
+  x: number;
+  surfaceLabel: string;
+  tunnelLabel: string;
+}
+
+export const SUBWAY_PORTALS: SubwayPortal[] = [
+  {
+    id: 'sp_culvert_w',
+    x: 810,
+    surfaceLabel: 'Descend to Culvert',
+    tunnelLabel: 'Climb to Outskirts',
+  },
+  {
+    id: 'sp_culvert_e',
+    x: 1290,
+    surfaceLabel: 'Descend to Culvert',
+    tunnelLabel: 'Climb to Ashford',
+  },
+  {
+    id: 'sp_main_w',
+    x: 1950,
+    surfaceLabel: 'Descend to Subway',
+    tunnelLabel: 'Climb to Main St.',
+  },
+  {
+    id: 'sp_main_e',
+    x: 2665,
+    surfaceLabel: 'Descend to Subway',
+    tunnelLabel: 'Climb to Hardware',
+  },
+  {
+    id: 'sp_metro_w',
+    x: 4205,
+    surfaceLabel: 'Descend to Metro',
+    tunnelLabel: 'Climb to Overpass',
+  },
+  {
+    id: 'sp_metro_e',
+    x: 5785,
+    surfaceLabel: 'Descend to Metro',
+    tunnelLabel: 'Climb to Rail Yard',
+  },
+  {
+    id: 'sp_toll_w',
+    x: 8510,
+    surfaceLabel: 'Descend to Toll Tube',
+    tunnelLabel: 'Climb to Tollway',
+  },
+  {
+    id: 'sp_toll_e',
+    x: 9850,
+    surfaceLabel: 'Descend to Toll Tube',
+    tunnelLabel: 'Climb to Deadwood',
+  },
+  {
+    id: 'sp_dam_w',
+    x: 11260,
+    surfaceLabel: 'Descend to Dam Tunnel',
+    tunnelLabel: 'Climb to Observatory',
+  },
+  {
+    id: 'sp_dam_e',
+    x: 12660,
+    surfaceLabel: 'Descend to Dam Tunnel',
+    tunnelLabel: 'Climb to Beacon Dam',
+  },
+];
+
 export function getDistrictName(x: number, y = GROUND_Y): string {
   if (y > GROUND_Y + 35) {
     if (x < 1600) return 'Outskirts Culvert';
     if (x < 3300) return 'Main St. Subway';
-    return 'Deep Metro Tunnel';
+    if (x < 6500) return 'Deep Metro Tunnel';
+    if (x < 10300) return 'Tollway Transit Tube';
+    return 'Dam Service Tunnel';
   }
   if (x < 1200) return 'Bunker Outskirts';
   if (x < 3350) return 'Shattered Main Street';
   if (x < 5550) return 'St. Jude Clinic & Overpass';
-  return 'Crater Rail Yard';
+  if (x < 7950) return 'Crater Rail Yard';
+  if (x < 10350) return 'Flooded Tollway';
+  if (x < 12450) return 'Deadwood Observatory';
+  return 'Beacon Dam Crossing';
 }
 
 export function getMaxEscort(upgrades: Upgrades): number {
@@ -60,6 +135,7 @@ export function sumSupplies(s: Supplies): number {
     s.radAway +
     s.fuel +
     s.scrap +
+    (s.core ?? 0) +
     (s.armorPlate ?? 0) +
     (s.radPills ?? 0) +
     (s.filterMask ?? 0)
@@ -74,6 +150,7 @@ export function emptySupplies(): Supplies {
     radAway: 0,
     fuel: 0,
     scrap: 0,
+    core: 0,
     armorPlate: 0,
     radPills: 0,
     filterMask: 0,
@@ -99,6 +176,9 @@ export function addSupply(target: Supplies, kind: SupplyKind, amount: number) {
       break;
     case 'SCRAP':
       target.scrap += amount;
+      break;
+    case 'CORE':
+      target.core = (target.core ?? 0) + amount;
       break;
     case 'ARMOR_PLATE':
       target.armorPlate = (target.armorPlate ?? 0) + amount;
@@ -144,7 +224,23 @@ export function createInitialBunkers(): BunkerSite[] {
       district: 'Crater Rail Yard',
       x: 6820,
       built: false,
-      cost: {scrap: 26, fuel: 16, food: 8, water: 8},
+      cost: {scrap: 24, fuel: 14, food: 7, water: 7},
+    },
+    {
+      id: 'bunker_08',
+      name: 'Shelter 08 · Tollway Vault',
+      district: 'Flooded Tollway',
+      x: 9180,
+      built: false,
+      cost: {scrap: 28, fuel: 16, food: 8, water: 8},
+    },
+    {
+      id: 'bunker_09',
+      name: 'Shelter 09 · Beacon Dam',
+      district: 'Beacon Dam Crossing',
+      x: 13200,
+      built: false,
+      cost: {scrap: 32, fuel: 18, food: 9, water: 9},
     },
   ];
 }
@@ -193,6 +289,31 @@ export function createChargeStations(): ChargeStation[] {
       online: false,
       repairScrapCost: 3,
     },
+    {
+      id: 'cs_6',
+      name: 'Tollway Solar Canopy',
+      district: 'Flooded Tollway',
+      x: 8250,
+      y: GROUND_Y,
+      online: true,
+    },
+    {
+      id: 'cs_7',
+      name: 'Deadwood Ridge Pylon',
+      district: 'Deadwood Observatory',
+      x: 10850,
+      y: GROUND_Y,
+      online: false,
+      repairScrapCost: 3,
+    },
+    {
+      id: 'cs_8',
+      name: 'Dam Turbine Charger',
+      district: 'Beacon Dam Crossing',
+      x: 12880,
+      y: GROUND_Y,
+      online: true,
+    },
   ];
 }
 
@@ -228,9 +349,9 @@ export function createVehicles(): TransportVehicle[] {
       h: 40,
       facing: 1,
       onGround: true,
-      battery: 35,
+      battery: 40,
       maxBattery: 100,
-      speedMult: 1.5,
+      speedMult: 1.55,
       radShieldBonus: 0.55,
       color: '#38BDF8',
     },
@@ -246,11 +367,47 @@ export function createVehicles(): TransportVehicle[] {
       h: 36,
       facing: 1,
       onGround: true,
-      battery: 25,
+      battery: 35,
       maxBattery: 100,
       speedMult: 1.85,
       radShieldBonus: 0.35,
       color: '#A855F7',
+    },
+    {
+      id: 'veh_van',
+      name: 'Solar Expedition Van',
+      kind: 'SOLAR_VAN',
+      x: 8140,
+      y: GROUND_Y - 42,
+      vx: 0,
+      vy: 0,
+      w: 78,
+      h: 42,
+      facing: 1,
+      onGround: true,
+      battery: 55,
+      maxBattery: 120,
+      speedMult: 1.75,
+      radShieldBonus: 0.65,
+      color: '#10B981',
+    },
+    {
+      id: 'veh_moto',
+      name: 'Volt Trail Bike',
+      kind: 'TRAIL_BIKE',
+      x: 10740,
+      y: GROUND_Y - 30,
+      vx: 0,
+      vy: 0,
+      w: 50,
+      h: 30,
+      facing: 1,
+      onGround: true,
+      battery: 50,
+      maxBattery: 100,
+      speedMult: 2.05,
+      radShieldBonus: 0.2,
+      color: '#F43F5E',
     },
   ];
 }
@@ -269,7 +426,7 @@ export function createMapStructures(): MapStructure[] {
       id: 'st_pump_1',
       kind: 'WATER_PUMP',
       name: 'Hand Water Cistern',
-      x: 1300,
+      x: 1390,
       y: GROUND_Y,
       usedToday: false,
     },
@@ -285,7 +442,7 @@ export function createMapStructures(): MapStructure[] {
       id: 'st_story_2',
       kind: 'STORY_TERMINAL',
       name: "Mayor's Notice Board",
-      x: 2680,
+      x: 2555,
       y: GROUND_Y,
       storyId: 'log_3',
     },
@@ -346,6 +503,47 @@ export function createMapStructures(): MapStructure[] {
       y: 355,
       storyId: 'log_7',
     },
+    {
+      id: 'st_pump_2',
+      kind: 'WATER_PUMP',
+      name: 'Tollway Wellhead',
+      x: 8780,
+      y: GROUND_Y,
+      usedToday: false,
+    },
+    {
+      id: 'st_story_6',
+      kind: 'STORY_TERMINAL',
+      name: 'Tollway Convoy Log',
+      x: 9420,
+      y: GROUND_Y,
+      storyId: 'log_9',
+    },
+    {
+      id: 'st_decon_3',
+      kind: 'DECON_SHOWER',
+      name: 'Observatory Scrub Gate',
+      x: 11060,
+      y: GROUND_Y,
+      usedToday: false,
+    },
+    {
+      id: 'st_vend_3',
+      kind: 'VENDING_MACHINE',
+      name: 'Dam Worker Dispenser',
+      x: 12420,
+      y: GROUND_Y,
+      usedToday: false,
+    },
+    {
+      id: 'st_story_7',
+      kind: 'RADIO_TOWER',
+      name: 'Beacon Dam Telemetry',
+      x: 13520,
+      y: 260,
+      storyId: 'log_10',
+      usedToday: false,
+    },
   ];
 }
 
@@ -356,7 +554,7 @@ export function createStoryLogs(): StoryEntry[] {
       chapter: 1,
       title: 'Day Zero: Shelter 04 Awakens',
       location: 'Shelter 04 Airlock',
-      body: 'At 06:14, Project Beacon sirens tore across Ashford Valley before the flash whitened the sky. Shelter 04 sealed just in time—but ten townsfolk never made it inside. Charge your Hazmat Suit, keep your portable Power Bank topped off, and bring everyone home.',
+      body: 'At 06:14, Project Beacon sirens tore across Ashford Valley before the flash whitened the sky. Shelter 04 sealed just in time—but twelve townsfolk remain scattered along the 14km highway to Beacon Dam. Hunt wasteland threats for Villain Cores to upgrade your gear, and bring everyone home.',
       discovered: true,
     },
     {
@@ -373,7 +571,7 @@ export function createStoryLogs(): StoryEntry[] {
       chapter: 3,
       title: "Mayor Harlan's Last Dispatch",
       location: 'Shattered Main Street',
-      body: '"We split the town into three safe zones: Valley Grocer, Mercy Pharmacy, and Iron Hardware. Shopkeepers refused to abandon the wounded. If anyone from Shelter 04 reads this—keep the trades alive and watch the subway grates; crawlers nested below."',
+      body: '"We split the town into three safe zones: Valley Grocer, Mercy Pharmacy, and Iron Hardware. Shopkeepers refused to abandon the wounded. Drop through the street grates or use the ladder hatches to enter the subways below."',
       discovered: false,
       rewardText: '+8 Caps & +1 Rad-Pills',
     },
@@ -382,7 +580,7 @@ export function createStoryLogs(): StoryEntry[] {
       chapter: 4,
       title: 'Project Beacon Frequency',
       location: 'Overpass Beacon Dish',
-      body: 'The dish locked onto an automated military orbital relay: "Regional evacuation convoys diverted to Shelter 07 Rail Citadel. Any surviving engineer carrying high-capacity Power Banks can restart dead substations with salvaged scrap."',
+      body: 'The dish locked onto an automated military orbital relay: "Regional evacuation convoys diverted east past Crater Yard toward Beacon Dam. Any surviving engineer carrying high-capacity Power Banks can restart dead substations with salvaged scrap."',
       discovered: false,
       rewardText: '+10 Caps & +2 Ammo',
     },
@@ -391,7 +589,7 @@ export function createStoryLogs(): StoryEntry[] {
       chapter: 5,
       title: 'Dr. Vance & St. Jude Triage',
       location: 'St. Jude Clinic',
-      body: 'Quarantine log #44: "Radiation sickness spikes fast once suit batteries hit zero. We stockpiled Armor Plates, Iodine Rad-Pills, and Charcoal Filter Masks across upper wards—take what you need to survive the Crater Yard."',
+      body: 'Quarantine log #44: "Radiation sickness spikes fast once suit batteries hit zero. We stockpiled Armor Plates, Iodine Rad-Pills, and Charcoal Filter Masks across upper wards—take what you need to survive the eastern highways."',
       discovered: false,
       rewardText: '+1 Medkit & +1 Filter Mask',
     },
@@ -400,7 +598,7 @@ export function createStoryLogs(): StoryEntry[] {
       chapter: 6,
       title: 'Beneath the Ash: Metro Grid',
       location: 'Deep Metro Tunnel',
-      body: 'Maintenance slate: "Subway cables still carry trickle current from Geothermal Shaft 3. The tunnels shield travelers from sky storms, though Tunnel Crawlers hunt by sound. Keep a spare weapon ready."',
+      body: 'Maintenance slate: "Subway cables still carry trickle current from Geothermal Shaft 3. The tunnels shield travelers from sky storms, though Tunnel Crawlers hunt by sound. Every mutant or raider you defeat drops a bio-electric Core useful for bunker upgrades."',
       discovered: false,
       rewardText: '+12 Caps & +2 Scrap',
     },
@@ -409,16 +607,34 @@ export function createStoryLogs(): StoryEntry[] {
       chapter: 7,
       title: 'The Black Box of Train 404',
       location: 'Crater Rail Yard',
-      body: 'Flight recorder from the derailed relief train: "Cargo manifest intact—EXO-SUIT prototype and Scout Rifle secured in the gantry safes. If all ten Ashford survivors reach shelter, the valley can rebuild."',
+      body: 'Flight recorder from the derailed relief train: "Cargo manifest intact—EXO-SUIT prototype and Scout Rifle secured in the gantry safes. The highway beyond Crater Yard leads straight to the Flooded Tollway and Beacon Dam."',
       discovered: false,
       rewardText: '+15 Caps & +1 Armor Plate',
     },
     {
-      id: 'log_8',
+      id: 'log_9',
       chapter: 8,
+      title: 'Highway 9 Convoy Manifest',
+      location: 'Flooded Tollway',
+      body: 'Tollbooth terminal: "Solar Expedition Van fueled and parked east of the rail crater. Once Shelter 08 and Shelter 09 are built, travelers can fast-travel across the entire valley through any Bunker Command terminal."',
+      discovered: false,
+      rewardText: '+16 Caps & +1 Fuel',
+    },
+    {
+      id: 'log_10',
+      chapter: 9,
+      title: 'Hydro-Core Online at Beacon Dam',
+      location: 'Beacon Dam Crossing',
+      body: 'Dam control slate: "The spillway turbines still spin clean beneath the ash. Escort the final survivors back through the Bunker network to light up the valley grid permanently."',
+      discovered: false,
+      rewardText: '+20 Caps & +2 Villain Cores',
+    },
+    {
+      id: 'log_8',
+      chapter: 10,
       title: 'A New Dawn for Ashford',
       location: 'Bunker Network Complete',
-      body: 'With all ten survivors sheltered and the radiation grid stabilized, Shelter 04 transmits the first all-clear signal since the blast. Ashford Valley endures.',
+      body: 'With all twelve survivors sheltered and the Beacon Dam hydro-grid stabilized, the bunker network transmits the first valley-wide all-clear signal since the blast. Ashford Valley endures.',
       discovered: false,
     },
   ];
@@ -477,7 +693,19 @@ export function createPlatforms(): Platform[] {
     {id: 'g6', x: 4270, y: GROUND_Y, w: 1450, h: 48, kind: 'GROUND'},
     // Shaft 3b up (5720..5850)
     {id: 'g6_bridge', x: 5720, y: GROUND_Y, w: 130, h: 12, kind: 'ONE_WAY'},
-    {id: 'g7', x: 5850, y: GROUND_Y, w: 2250, h: 48, kind: 'GROUND'},
+    {id: 'g7', x: 5850, y: GROUND_Y, w: 2600, h: 48, kind: 'GROUND'},
+    // Shaft 4 down into Tollway Transit Tube (8450..8570)
+    {id: 'g7_bridge', x: 8450, y: GROUND_Y, w: 120, h: 12, kind: 'ONE_WAY'},
+    {id: 'g8', x: 8570, y: GROUND_Y, w: 1220, h: 48, kind: 'GROUND'},
+    // Shaft 4b up (9790..9910)
+    {id: 'g8_bridge', x: 9790, y: GROUND_Y, w: 120, h: 12, kind: 'ONE_WAY'},
+    {id: 'g9', x: 9910, y: GROUND_Y, w: 1290, h: 48, kind: 'GROUND'},
+    // Shaft 5 down into Dam Service Tunnel (11200..11320)
+    {id: 'g9_bridge', x: 11200, y: GROUND_Y, w: 120, h: 12, kind: 'ONE_WAY'},
+    {id: 'g10', x: 11320, y: GROUND_Y, w: 1280, h: 48, kind: 'GROUND'},
+    // Shaft 5b up (12600..12720)
+    {id: 'g10_bridge', x: 12600, y: GROUND_Y, w: 120, h: 12, kind: 'ONE_WAY'},
+    {id: 'g11', x: 12720, y: GROUND_Y, w: 1380, h: 48, kind: 'GROUND'},
 
     // --- Underground Tunnel Floors & Step Platforms (Down Paths!) ---
     {id: 't1_floor', x: 660, y: TUNNEL_FLOOR_Y, w: 780, h: 110, kind: 'TUNNEL'},
@@ -492,6 +720,16 @@ export function createPlatforms(): Platform[] {
     {id: 't3_step1', x: 4150, y: 540, w: 110, h: 14, kind: 'ONE_WAY'},
     {id: 't3_ledge', x: 4820, y: 550, w: 200, h: 14, kind: 'ONE_WAY'},
     {id: 't3_step2', x: 5730, y: 540, w: 110, h: 14, kind: 'ONE_WAY'},
+
+    {id: 't4_floor', x: 8360, y: TUNNEL_FLOOR_Y, w: 1640, h: 110, kind: 'TUNNEL'},
+    {id: 't4_step1', x: 8455, y: 540, w: 110, h: 14, kind: 'ONE_WAY'},
+    {id: 't4_ledge', x: 9120, y: 550, w: 190, h: 14, kind: 'ONE_WAY'},
+    {id: 't4_step2', x: 9795, y: 540, w: 110, h: 14, kind: 'ONE_WAY'},
+
+    {id: 't5_floor', x: 11110, y: TUNNEL_FLOOR_Y, w: 1700, h: 110, kind: 'TUNNEL'},
+    {id: 't5_step1', x: 11205, y: 540, w: 110, h: 14, kind: 'ONE_WAY'},
+    {id: 't5_ledge', x: 11880, y: 550, w: 200, h: 14, kind: 'ONE_WAY'},
+    {id: 't5_step2', x: 12605, y: 540, w: 110, h: 14, kind: 'ONE_WAY'},
 
     // Left & right boundary walls
     {id: 'wall_l', x: -120, y: -120, w: 80, h: 860, kind: 'CONCRETE'},
@@ -542,6 +780,30 @@ export function createPlatforms(): Platform[] {
     {id: 'p_silo2', x: 7040, y: 245, w: 210, h: 18, kind: 'ROOF'},
     {id: 'p_silo3', x: 7100, y: 148, w: 160, h: 16, kind: 'ROOF'},
     {id: 'p_end_deck', x: 7340, y: 355, w: 260, h: 18, kind: 'CONCRETE'},
+
+    // District 5: Flooded Tollway (8000..10350)
+    {id: 'p_toll_1', x: 8040, y: 365, w: 190, h: 16, kind: 'ONE_WAY'},
+    {id: 'p_toll_2', x: 8280, y: 270, w: 240, h: 18, kind: 'CONCRETE'},
+    {id: 'p_toll_roof', x: 8660, y: 240, w: 220, h: 16, kind: 'ROOF'},
+    {id: 'p_toll_crumble', x: 8930, y: 295, w: 140, h: 14, kind: 'CRUMBLE'},
+    {id: 'p_toll_span', x: 9380, y: 345, w: 260, h: 18, kind: 'CONCRETE'},
+    {id: 'p_toll_hi', x: 9440, y: 215, w: 180, h: 16, kind: 'ROOF'},
+    {id: 'p_toll_bus', x: 9960, y: 378, w: 210, h: 20, kind: 'VEHICLE'},
+
+    // District 6: Deadwood Observatory (10350..12450)
+    {id: 'p_obs_1', x: 10540, y: 360, w: 180, h: 16, kind: 'ONE_WAY'},
+    {id: 'p_obs_2', x: 10820, y: 260, w: 230, h: 18, kind: 'ROOF'},
+    {id: 'p_obs_dome', x: 11120, y: 165, w: 210, h: 18, kind: 'ROOF'},
+    {id: 'p_obs_sky', x: 11460, y: 245, w: 170, h: 14, kind: 'CRUMBLE'},
+    {id: 'p_obs_3', x: 11760, y: 315, w: 240, h: 18, kind: 'CONCRETE'},
+    {id: 'p_obs_top', x: 11820, y: 190, w: 160, h: 16, kind: 'ROOF'},
+    {id: 'p_obs_4', x: 12140, y: 355, w: 180, h: 16, kind: 'ONE_WAY'},
+
+    // District 7: Beacon Dam Crossing (12450..14000)
+    {id: 'p_dam_1', x: 12780, y: 365, w: 200, h: 18, kind: 'CONCRETE'},
+    {id: 'p_dam_2', x: 13040, y: 265, w: 210, h: 18, kind: 'CONCRETE'},
+    {id: 'p_dam_3', x: 13350, y: 260, w: 280, h: 20, kind: 'CONCRETE'},
+    {id: 'p_dam_top', x: 13410, y: 155, w: 180, h: 16, kind: 'ROOF'},
   ];
 }
 
@@ -567,7 +829,17 @@ export function createWorldProps(): WorldProp[] {
     {x: 6180, y: GROUND_Y - 290, w: 230, h: 290, kind: 'CRANE', title: 'GANTRY 02'},
     {x: 6440, y: GROUND_Y - 95, w: 260, h: 95, kind: 'BUS_WRECK'},
     {x: 6880, y: GROUND_Y - 240, w: 390, h: 240, kind: 'BUILDING', title: 'DEPOT CONTROL', windows: true},
-    {x: 7680, y: GROUND_Y - 130, w: 80, h: 130, kind: 'SIGN', title: 'CRATER EDGE'},
+    {x: 7680, y: GROUND_Y - 130, w: 95, h: 130, kind: 'SIGN', title: 'TOLLWAY →'},
+    {x: 8260, y: GROUND_Y - 190, w: 280, h: 190, kind: 'TOWER', title: 'TOLL PLAZA'},
+    {x: 8455, y: GROUND_Y - 82, w: 110, h: 32, kind: 'SUBWAY_SIGN', title: '↓ TOLL TUBE'},
+    {x: 9360, y: GROUND_Y - 230, w: 310, h: 230, kind: 'BUILDING', title: 'HIGHWAY CONTROL', windows: true},
+    {x: 9950, y: GROUND_Y - 82, w: 230, h: 82, kind: 'BUS_WRECK'},
+    {x: 10440, y: GROUND_Y - 125, w: 105, h: 125, kind: 'SIGN', title: 'OBSERVATORY'},
+    {x: 10810, y: GROUND_Y - 295, w: 480, h: 295, kind: 'BUILDING', title: 'DEADWOOD OBSERVATORY', windows: true},
+    {x: 11205, y: GROUND_Y - 82, w: 110, h: 32, kind: 'SUBWAY_SIGN', title: '↓ DAM TUBE'},
+    {x: 11750, y: GROUND_Y - 250, w: 260, h: 250, kind: 'CRANE', title: 'SPILLWAY RIG'},
+    {x: 12490, y: GROUND_Y - 130, w: 105, h: 130, kind: 'SIGN', title: 'BEACON DAM'},
+    {x: 13320, y: GROUND_Y - 270, w: 360, h: 270, kind: 'BUILDING', title: 'BEACON HYDRO DAM', windows: true},
   ];
 }
 
@@ -784,6 +1056,92 @@ export function createLootContainers(): LootContainer[] {
       rewardCaps: 14,
       rewardAmmo: 4,
     },
+    {
+      id: 'lc_18',
+      x: 8400,
+      y: 270,
+      kind: 'TOOL_CHEST',
+      rarity: 'RARE',
+      searched: false,
+      rewardSupply: 'SCRAP',
+      rewardAmount: 5,
+      rewardCaps: 22,
+      rewardAmmo: 6,
+    },
+    {
+      id: 'lc_19',
+      x: 9220,
+      y: TUNNEL_FLOOR_Y,
+      kind: 'SAFE',
+      rarity: 'EPIC',
+      searched: false,
+      rewardSupply: 'FUEL',
+      rewardAmount: 5,
+      rewardCaps: 28,
+      rewardAmmo: 8,
+      rewardExtraSupply: 'RAD_PILLS',
+    },
+    {
+      id: 'lc_20',
+      x: 9520,
+      y: 215,
+      kind: 'MED_CABINET',
+      rarity: 'RARE',
+      searched: false,
+      rewardSupply: 'MEDKIT',
+      rewardAmount: 3,
+      rewardCaps: 18,
+      rewardExtraSupply: 'FILTER_MASK',
+    },
+    {
+      id: 'lc_21',
+      x: 11220,
+      y: 165,
+      kind: 'SAFE',
+      rarity: 'EPIC',
+      searched: false,
+      rewardSupply: 'SCRAP',
+      rewardAmount: 6,
+      rewardCaps: 32,
+      rewardAmmo: 10,
+    },
+    {
+      id: 'lc_22',
+      x: 11900,
+      y: 190,
+      kind: 'LOCKER',
+      rarity: 'RARE',
+      searched: false,
+      rewardSupply: 'ARMOR_PLATE',
+      rewardAmount: 2,
+      rewardCaps: 20,
+      rewardExtraSupply: 'RAD_AWAY',
+    },
+    {
+      id: 'lc_23',
+      x: 12160,
+      y: TUNNEL_FLOOR_Y,
+      kind: 'TOOL_CHEST',
+      rarity: 'RARE',
+      searched: false,
+      rewardSupply: 'FUEL',
+      rewardAmount: 5,
+      rewardCaps: 24,
+      rewardAmmo: 8,
+    },
+    {
+      id: 'lc_24',
+      x: 13500,
+      y: 155,
+      kind: 'SAFE',
+      rarity: 'EPIC',
+      searched: false,
+      rewardSupply: 'SCRAP',
+      rewardAmount: 8,
+      rewardCaps: 40,
+      rewardAmmo: 12,
+      rewardExtraSupply: 'ARMOR_PLATE',
+    },
   ];
 }
 
@@ -805,6 +1163,15 @@ export function createSupplyNodes(): SupplyNode[] {
     [6060, 338, 'WATER', 3, 'UNCOMMON'],
     [6660, 232, 'RAD_AWAY', 2, 'RARE'],
     [7120, 215, 'SCRAP', 4, 'EPIC'],
+    [8140, 335, 'FOOD', 3, 'UNCOMMON'],
+    [8770, 210, 'FUEL', 3, 'RARE'],
+    [9450, TUNNEL_FLOOR_Y - 26, 'SCRAP', 4, 'RARE'],
+    [10050, 348, 'WATER', 3, 'UNCOMMON'],
+    [10920, 230, 'MEDKIT', 2, 'RARE'],
+    [11780, TUNNEL_FLOOR_Y - 26, 'RAD_AWAY', 3, 'RARE'],
+    [12220, 325, 'FILTER_MASK', 1, 'RARE'],
+    [12880, 335, 'FUEL', 4, 'EPIC'],
+    [13140, 235, 'ARMOR_PLATE', 2, 'EPIC'],
   ];
 
   return defs.map(([x, y, kind, amount, rarity], i) => ({
@@ -1019,6 +1386,118 @@ export function createHazards(day: number): Hazard[] {
       stunTimer: 0,
       facing: -1,
     },
+    // Eastern Highway & Dam Hazards & Villains
+    {id: 'rad7', x: 8680, y: GROUND_Y - 12, w: 160, h: 16, kind: 'RAD_POOL'},
+    {id: 'rad8', x: 10940, y: GROUND_Y - 12, w: 150, h: 16, kind: 'RAD_POOL'},
+    {id: 'rad9', x: 12950, y: GROUND_Y - 12, w: 160, h: 16, kind: 'RAD_POOL'},
+    {id: 'stm5', x: 8960, y: GROUND_Y - 64, w: 36, h: 64, kind: 'STEAM_VENT', cycleOffset: 0.4},
+    {id: 'stm6', x: 11680, y: GROUND_Y - 64, w: 36, h: 64, kind: 'STEAM_VENT', cycleOffset: 1.7},
+    {
+      id: 'h5',
+      x: 8160,
+      y: GROUND_Y - 30,
+      w: 38,
+      h: 28,
+      kind: 'FERAL_HOUND',
+      minX: 7920,
+      maxX: 8410,
+      vx: 105,
+      hp: 3 + hpBonus,
+      maxHp: 3 + hpBonus,
+      stunTimer: 0,
+      facing: 1,
+    },
+    {
+      id: 'tc_4',
+      x: 8980,
+      y: TUNNEL_FLOOR_Y - 26,
+      w: 36,
+      h: 26,
+      kind: 'TUNNEL_CRAWLER',
+      minX: 8640,
+      maxX: 9660,
+      vx: 110,
+      hp: 4 + hpBonus,
+      maxHp: 4 + hpBonus,
+      stunTimer: 0,
+      facing: 1,
+    },
+    {
+      id: 'rb_3',
+      x: 9480,
+      y: GROUND_Y - 48,
+      w: 34,
+      h: 48,
+      kind: 'RAIDER_BRUTE',
+      minX: 9280,
+      maxX: 9740,
+      vx: -70,
+      hp: 6 + hpBonus,
+      maxHp: 6 + hpBonus,
+      stunTimer: 0,
+      facing: -1,
+    },
+    {
+      id: 'sp_3',
+      x: 10910,
+      y: 260 - 42,
+      w: 30,
+      h: 42,
+      kind: 'SPITTER_MUTANT',
+      minX: 10830,
+      maxX: 11020,
+      vx: 45,
+      hp: 4 + hpBonus,
+      maxHp: 4 + hpBonus,
+      stunTimer: 0,
+      facing: -1,
+      shootCooldown: 1.3,
+    },
+    {
+      id: 'tc_5',
+      x: 11960,
+      y: TUNNEL_FLOOR_Y - 26,
+      w: 36,
+      h: 26,
+      kind: 'TUNNEL_CRAWLER',
+      minX: 11420,
+      maxX: 12480,
+      vx: -112,
+      hp: 4 + hpBonus,
+      maxHp: 4 + hpBonus,
+      stunTimer: 0,
+      facing: -1,
+    },
+    {
+      id: 's4',
+      x: 11850,
+      y: GROUND_Y - 46,
+      w: 32,
+      h: 46,
+      kind: 'ASH_STALKER',
+      minX: 11520,
+      maxX: 12260,
+      vx: 95,
+      hp: 5 + hpBonus,
+      maxHp: 5 + hpBonus,
+      stunTimer: 0,
+      facing: 1,
+    },
+    {
+      id: 'rb_4',
+      x: 13440,
+      y: 260 - 48,
+      w: 34,
+      h: 48,
+      kind: 'RAIDER_BRUTE',
+      minX: 13360,
+      maxX: 13590,
+      vx: 64,
+      hp: 7 + hpBonus,
+      maxHp: 7 + hpBonus,
+      stunTimer: 0,
+      facing: 1,
+    },
   ];
 }
 
@@ -1148,7 +1627,29 @@ export function createInitialSurvivors(): Survivor[] {
       x: 7160,
       y: 148 - 38,
       coatColor: '#FBBF24',
-      dialogue: 'Last survivor in the yard—let us get back to the bunker!',
+      dialogue: 'Found the yard clear! More signals pinged east along the Tollway.',
+    },
+    {
+      id: 'surv_11',
+      name: 'Lena',
+      role: 'Hydro Chemist',
+      perkDesc: 'Brewed +2 Rad-Away & +1 Rad-Pills in the Bunker daily',
+      district: 'Tollway Transit Tube',
+      x: 9380,
+      y: TUNNEL_FLOOR_Y - 38,
+      coatColor: '#EC4899',
+      dialogue: 'I sheltered inside the flooded toll tube! Let us get moving.',
+    },
+    {
+      id: 'surv_12',
+      name: 'Gabe',
+      role: 'Dam Foreman',
+      perkDesc: 'Forges +1 Villain Core & +2 Scrap at the workshop daily',
+      district: 'Beacon Dam Deck',
+      x: 13440,
+      y: 260 - 38,
+      coatColor: '#06B6D4',
+      dialogue: 'Last one out at Beacon Dam—take me home through the bunker network!',
     },
   ];
 
@@ -1266,6 +1767,7 @@ export function createInitialWorld(): WorldState {
       radAway: 2,
       fuel: 4,
       scrap: 4,
+      core: 0,
       armorPlate: 1,
       radPills: 1,
       filterMask: 0,
@@ -1285,13 +1787,14 @@ export function createInitialWorld(): WorldState {
     particles: [],
     floatingTexts: [],
     lastMessage:
-      'Day Zero: Welcome to Shelter 04! Charge your Suit & Power Bank, grab gear, and read field terminals to uncover Ashford Valley.',
+      'Day Zero: Welcome to Shelter 04! Hunt enemies for Villain Cores to upgrade gear, use [E] on Subway Hatches, and explore 14km east!',
     lastMessageTimer: 6.5,
     cameraX: 0,
     cameraY: 0,
     shakeTimer: 0,
     transitionTimer: 0,
     totalRescuedAllTime: 0,
+    distanceTraveled: 0,
     causeOfDeath: null,
     activeInteraction: null,
   };
@@ -1315,16 +1818,62 @@ export function ensureWorldDefaults(world: WorldState): WorldState {
   world.player.armorShield = world.player.armorShield ?? 0;
   world.player.radPillsTimer = world.player.radPillsTimer ?? 0;
   world.player.filterMaskTimer = world.player.filterMaskTimer ?? 0;
+  world.player.dropThroughTimer = world.player.dropThroughTimer ?? 0;
   if (world.player.ridingVehicleId === undefined) {
     world.player.ridingVehicleId = null;
   }
 
+  world.backpack.core = world.backpack.core ?? 0;
   world.backpack.armorPlate = world.backpack.armorPlate ?? 0;
   world.backpack.radPills = world.backpack.radPills ?? 0;
   world.backpack.filterMask = world.backpack.filterMask ?? 0;
+  world.bunkerSupplies.core = world.bunkerSupplies.core ?? 0;
   world.bunkerSupplies.armorPlate = world.bunkerSupplies.armorPlate ?? 0;
   world.bunkerSupplies.radPills = world.bunkerSupplies.radPills ?? 0;
   world.bunkerSupplies.filterMask = world.bunkerSupplies.filterMask ?? 0;
+  world.distanceTraveled = world.distanceTraveled ?? 0;
+
+  // Migrate older 8000px saves smoothly to the expanded 14000px expedition map
+  if ((world.worldWidth ?? 8000) < WORLD_WIDTH) {
+    world.worldWidth = WORLD_WIDTH;
+    const oldPlatforms = world.platforms.filter(
+      (pl) => pl.id !== 'g7' && pl.id !== 'wall_r'
+    );
+    const havePl = new Set(oldPlatforms.map((pl) => pl.id));
+    for (const pl of createPlatforms()) {
+      if (!havePl.has(pl.id)) {
+        oldPlatforms.push(pl);
+      }
+    }
+    world.platforms = oldPlatforms;
+
+    for (const prop of createWorldProps()) {
+      if (prop.x >= 7600 && !world.props.some((p) => p.x === prop.x && p.kind === prop.kind)) {
+        world.props.push(prop);
+      }
+    }
+
+    const mergeById = <T extends {id: string}>(target: T[], fresh: T[]) => {
+      const ids = new Set(target.map((x) => x.id));
+      for (const item of fresh) {
+        if (!ids.has(item.id)) target.push(item);
+      }
+    };
+
+    mergeById(world.bunkers, createInitialBunkers());
+    mergeById(world.chargeStations, createChargeStations());
+    mergeById(world.vehicles, createVehicles());
+    mergeById(world.structures, createMapStructures());
+    mergeById(world.storyLogs, createStoryLogs());
+    mergeById(world.containers, createLootContainers());
+    mergeById(world.supplies, createSupplyNodes());
+    mergeById(world.hazards, createHazards(world.day));
+
+    const alreadyWon = world.survivors.every((s) => s.status === 'IN_BUNKER');
+    if (!alreadyWon) {
+      mergeById(world.survivors, createInitialSurvivors());
+    }
+  }
 
   return world;
 }

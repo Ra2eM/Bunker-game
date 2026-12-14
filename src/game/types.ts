@@ -47,6 +47,7 @@ export type SupplyKind =
   | 'RAD_AWAY'
   | 'FUEL'
   | 'SCRAP'
+  | 'CORE'
   | 'ARMOR_PLATE'
   | 'RAD_PILLS'
   | 'FILTER_MASK';
@@ -58,6 +59,7 @@ export interface Supplies {
   radAway: number;
   fuel: number;
   scrap: number;
+  core?: number;
   armorPlate?: number;
   radPills?: number;
   filterMask?: number;
@@ -100,7 +102,7 @@ export interface ChargeStation {
 export interface TransportVehicle {
   id: string;
   name: string;
-  kind: 'E_BUGGY' | 'ARMORED_ROVER' | 'RAIL_CART';
+  kind: 'E_BUGGY' | 'ARMORED_ROVER' | 'RAIL_CART' | 'SOLAR_VAN' | 'TRAIL_BIKE';
   x: number;
   y: number;
   vx: number;
@@ -184,6 +186,7 @@ export interface LootContainer {
   kind: 'LOCKER' | 'SAFE' | 'MED_CABINET' | 'FRIDGE' | 'TOOL_CHEST';
   rarity: Rarity;
   searched: boolean;
+  respawnTimer?: number;
   rewardSupply: SupplyKind;
   rewardAmount: number;
   rewardCaps: number;
@@ -201,6 +204,7 @@ export interface SupplyNode {
   amount: number;
   rarity: Rarity;
   collected: boolean;
+  respawnTimer?: number;
   bobOffset: number;
 }
 
@@ -224,6 +228,7 @@ export interface Hazard {
   hp?: number;
   maxHp?: number;
   stunTimer?: number;
+  respawnTimer?: number;
   facing?: 1 | -1;
   cycleOffset?: number;
   active?: boolean;
@@ -318,6 +323,7 @@ export interface Player {
   invulnTimer: number;
   attackTimer: number;
   attackCooldown: number;
+  dropThroughTimer?: number;
   animTime: number;
   nearBunker: boolean;
   isSprinting: boolean;
@@ -360,8 +366,10 @@ export interface InputState {
   left: boolean;
   right: boolean;
   jump: boolean;
+  down?: boolean;
   sprint: boolean;
   jumpJustPressed: boolean;
+  downJustPressed?: boolean;
   attackJustPressed: boolean;
   interactJustPressed: boolean;
 }
@@ -376,6 +384,8 @@ export type TownInteraction =
   | {kind: 'EXIT_VEHICLE'; vehicleId: string; label: string}
   | {kind: 'CHARGE_VEHICLE'; stationId: string; vehicleId: string; label: string}
   | {kind: 'USE_STRUCTURE'; structureId: string; label: string}
+  | {kind: 'ENTER_SUBWAY'; targetX: number; targetY: number; label: string}
+  | {kind: 'EXIT_SUBWAY'; targetX: number; targetY: number; label: string}
   | {kind: 'EXIT_INTERIOR'; label: string}
   | {kind: 'ENTER_BUNKER_ROOM'; room: BunkerRoomId; label: string}
   | {kind: 'SLEEP_BUNK'; label: string}
@@ -447,6 +457,7 @@ export interface WorldState {
   shakeTimer: number;
   transitionTimer?: number;
   totalRescuedAllTime: number;
+  distanceTraveled?: number;
   causeOfDeath: string | null;
   activeInteraction: TownInteraction | null;
 }
@@ -500,6 +511,7 @@ export interface HudSnapshot {
   backpackCap: number;
   districtName: string;
   distanceToBunker: number;
+  travelMeters: number;
   lastMessage: string | null;
   nearestSurvivorDist: number | null;
   nearestSurvivorDir: -1 | 0 | 1;

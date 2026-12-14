@@ -517,8 +517,11 @@ export function CloudSaveModal({
                           )}
 
                           <p className="text-[11px] font-mono-tabular text-[#9CA3AF]">
-                            Day {slot.day} · Saved {slot.rescuedCount}/10 · Bunkers{' '}
-                            {slot.builtBunkersCount}/5 · {slot.locationTitle} ·{' '}
+                            Day {slot.day} · Saved {slot.rescuedCount}/
+                            {slot.world?.survivors?.length ?? 12} · Bunkers{' '}
+                            {slot.builtBunkersCount}/
+                            {slot.world?.bunkers?.length ?? 6} ·{' '}
+                            {slot.locationTitle} ·{' '}
                             {formatUpdatedTime(slot.updatedAtMs)}
                           </p>
                         </div>

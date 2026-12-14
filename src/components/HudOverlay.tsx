@@ -268,6 +268,12 @@ export function HudOverlay({
             <span className="font-mono-tabular text-sky-300">
               Bunkers {hud.builtBunkersCount}/{hud.totalBunkersCount}
             </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono-tabular text-amber-300">
+              {hud.travelMeters >= 1000
+                ? `${(hud.travelMeters / 1000).toFixed(1)}km`
+                : `${hud.travelMeters}m`}
+            </span>
           </div>
 
           {/* Top-Right: Logs + Bag + System (Row 1) | Weapon + Caps + Day Chip (Row 2) */}

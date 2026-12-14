@@ -4,6 +4,7 @@ import {
   BatteryCharging,
   Check,
   Coins,
+  Cpu,
   Crosshair,
   Droplets,
   Flame,
@@ -169,6 +170,15 @@ export function BackpackModal({
       usable: false,
       color: 'text-slate-300',
       icon: <Wrench className="w-4 h-4 text-slate-400" />,
+    },
+    {
+      kind: 'CORE',
+      name: 'Villain Core',
+      count: pack.core ?? 0,
+      effect: 'Workshop Upgrades',
+      usable: false,
+      color: 'text-purple-300',
+      icon: <Cpu className="w-4 h-4 text-purple-400" />,
     },
   ];
 

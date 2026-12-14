@@ -190,6 +190,8 @@ function getPackQty(world: WorldState, kind: SupplyKind): number {
       return world.backpack.radPills ?? 0;
     case 'FILTER_MASK':
       return world.backpack.filterMask ?? 0;
+    case 'CORE':
+      return world.backpack.core ?? 0;
   }
 }
 

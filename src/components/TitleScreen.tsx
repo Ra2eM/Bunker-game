@@ -112,7 +112,7 @@ export function TitleScreen({
               <>
                 <span aria-hidden="true">·</span>
                 <span className="text-emerald-400">
-                  Best: {saveSummary.bestRescued}/10 Saved
+                  Best: {saveSummary.bestRescued}/12 Saved
                 </span>
               </>
             )}
@@ -123,7 +123,7 @@ export function TitleScreen({
           </h1>
 
           <p className="text-xs sm:text-base text-[#D6CFC2] leading-relaxed max-w-lg">
-            A nuclear blast left our town in ruins. Venture east across collapsed rooftops and radiation zones to rescue stranded survivors, scavenge food, water, and medical supplies, and bring everyone back to Shelter 04 before the fallout storm hits.
+            Venture across 14km of ruined highways, underground subways, and electric relay bunkers to rescue 12 stranded survivors, harvest Villain Cores for gear upgrades, and build shelters before the fallout storm hits.
           </p>
 
           {/* Primary Actions */}
@@ -198,7 +198,7 @@ export function TitleScreen({
           <div className="bg-[#181B1E]/80 backdrop-blur-md border border-white/10 rounded-xl p-2.5 sm:p-3.5">
             <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-semibold mb-1">
               <Shield className="w-3.5 h-3.5 shrink-0" />
-              <span>Rescue 10 Locals</span>
+              <span>Rescue 12 Locals</span>
             </div>
             <p className="text-[11px] sm:text-xs text-[#9CA3AF] leading-snug">
               Find stranded townsfolk and escort them west into your bunker hatch.
