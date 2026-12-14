@@ -4,6 +4,7 @@ import {
   Check,
   Cloud,
   Download,
+  KeyRound,
   Lock,
   Maximize2,
   Minimize2,
@@ -26,6 +27,7 @@ import {StoryModal} from './components/StoryModal';
 import {TitleScreen} from './components/TitleScreen';
 import {TouchControls} from './components/TouchControls';
 import {WardrobeModal} from './components/WardrobeModal';
+import {DeveloperModal} from './components/DeveloperModal';
 import {auth, signInWithGoogle, signOutAccount} from './firebase';
 import {
   ensureUserProfile,
@@ -94,6 +96,7 @@ export default function App() {
   const [cloudSyncing, setCloudSyncing] = useState(false);
   const [activeStoryId, setActiveStoryId] = useState<string | null>(null);
   const [deathBackupNotice, setDeathBackupNotice] = useState<string | null>(null);
+  const [showDeveloperModal, setShowDeveloperModal] = useState(false);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pauseFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -730,6 +733,11 @@ export default function App() {
     }
     sound.unlock();
     startNextDay(worldRef.current);
+    if (worldRef.current.day >= 501) {
+      saveWorld(worldRef.current);
+      setScreen('VICTORY');
+      return;
+    }
     saveWorld(worldRef.current);
     setHud(buildHudSnapshot(worldRef.current));
     setScreen('PLAYING');
@@ -744,6 +752,11 @@ export default function App() {
     }
     sound.unlock();
     startNextDay(worldRef.current);
+    if (worldRef.current.day >= 501) {
+      saveWorld(worldRef.current);
+      setScreen('VICTORY');
+      return;
+    }
     sound.playPickup(true);
     saveWorld(worldRef.current);
     setHud(buildHudSnapshot(worldRef.current));
@@ -1615,6 +1628,15 @@ export default function App() {
                   <div className="flex flex-col gap-2">
                     <button
                       type="button"
+                      onClick={() => setShowDeveloperModal(true)}
+                      className="min-h-[42px] w-full rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 font-semibold text-xs flex items-center justify-center gap-2 transition"
+                    >
+                      <KeyRound className="w-4 h-4 text-amber-400" />
+                      🛠️ Developer Menu (Secured)
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => setCloudSavesOpen(true)}
                       className="min-h-[42px] w-full rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-xs flex items-center justify-center gap-2 transition"
                     >
@@ -1947,6 +1969,22 @@ export default function App() {
             }
           }}
           onClose={() => setCloudSavesOpen(false)}
+        />
+      )}
+
+      {showDeveloperModal && (
+        <DeveloperModal
+          world={worldRef.current}
+          onUpdate={() => {
+            setModalVersion((v) => v + 1);
+            setHud(buildHudSnapshot(worldRef.current));
+            saveWorld(worldRef.current);
+          }}
+          onClose={() => setShowDeveloperModal(false)}
+          onTriggerVictory={() => {
+            setShowDeveloperModal(false);
+            setScreen('VICTORY');
+          }}
         />
       )}
     </div>

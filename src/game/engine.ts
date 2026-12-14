@@ -624,6 +624,10 @@ export function startNextDay(world: WorldState): {
   world.player.hunger = Math.min(100, world.player.hunger + 25);
   world.player.stamina = 100;
   world.player.radiation = Math.max(0, world.player.radiation - 45);
+  if (world.day >= 500) {
+    world.hazards = [];
+    world.player.radiation = 0;
+  }
   world.activeCharging = null;
   if (hasPower) {
     world.player.powerBankCharge = bankMax;
