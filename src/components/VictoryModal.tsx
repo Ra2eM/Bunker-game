@@ -255,18 +255,18 @@ export function VictoryModal({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/92 backdrop-blur-xl flex items-center justify-center p-2 sm:p-4 safe-hud-padding">
+    <div className="fixed inset-0 z-50 bg-black/92 backdrop-blur-xl flex items-center justify-center p-1.5 sm:p-4 safe-hud-padding">
       <div className="w-full max-w-2xl max-h-[94dvh] bg-gradient-to-b from-[#1E232B] to-[#121519] border border-amber-500/40 rounded-3xl overflow-hidden flex flex-col shadow-2xl">
         {/* Scrollable Content for both Desktop & 19.5:9 Mobile */}
-        <div className="flex-1 overflow-y-auto custom-scroll p-4 sm:p-6 space-y-4 text-center">
+        <div className="flex-1 overflow-y-auto custom-scroll p-3.5 sm:p-6 short:p-3 space-y-3 sm:space-y-4 short:space-y-2.5 text-center">
           <div className="flex items-center justify-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-300 text-[11px] font-bold tracking-wider uppercase">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 short:py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-300 text-[11px] font-bold tracking-wider uppercase">
               <Trophy className="w-3.5 h-3.5 text-amber-400" />
               Day {hud.day} · Chapter 1 Complete
             </span>
           </div>
 
-          <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-[#F3EFE6] leading-tight">
+          <h1 className="font-display text-2xl sm:text-4xl short:text-2xl font-extrabold text-[#F3EFE6] leading-tight">
             {scenePhase === 'CONVOY'
               ? 'Onward to the Desert Civilization'
               : scenePhase === 'CELEBRATION'
@@ -280,32 +280,32 @@ export function VictoryModal({
               ref={canvasRef}
               width={560}
               height={190}
-              className="w-full h-36 sm:h-48 object-cover block"
+              className="w-full h-36 sm:h-48 short:h-28 object-cover block"
             />
           </div>
 
           {/* Stats Row */}
           <div className="grid grid-cols-3 gap-2">
-            <div className="bg-[#111315]/90 border border-white/10 rounded-xl p-2.5">
+            <div className="bg-[#111315]/90 border border-white/10 rounded-xl p-2 sm:p-2.5">
               <p className="text-[10px] text-[#9CA3AF]">Days</p>
-              <p className="text-lg font-bold text-amber-400 font-mono-tabular">{hud.day}</p>
+              <p className="text-base sm:text-lg font-bold text-amber-400 font-mono-tabular">{hud.day}</p>
             </div>
-            <div className="bg-[#111315]/90 border border-white/10 rounded-xl p-2.5">
+            <div className="bg-[#111315]/90 border border-white/10 rounded-xl p-2 sm:p-2.5">
               <p className="text-[10px] text-[#9CA3AF]">Saved</p>
-              <p className="text-lg font-bold text-emerald-400 font-mono-tabular">
+              <p className="text-base sm:text-lg font-bold text-emerald-400 font-mono-tabular">
                 {hud.rescuedCount}/{hud.totalSurvivors}
               </p>
             </div>
-            <div className="bg-[#111315]/90 border border-white/10 rounded-xl p-2.5">
+            <div className="bg-[#111315]/90 border border-white/10 rounded-xl p-2 sm:p-2.5">
               <p className="text-[10px] text-[#9CA3AF]">Bunkers & Suits</p>
-              <p className="text-lg font-bold text-sky-400 font-mono-tabular">
+              <p className="text-base sm:text-lg font-bold text-sky-400 font-mono-tabular">
                 {hud.builtBunkersCount}B · {world.player.ownedOutfits.length}S
               </p>
             </div>
           </div>
 
           {/* Credits */}
-          <div className="bg-[#0D0F12] border border-white/10 rounded-2xl p-3 text-left space-y-1.5">
+          <div className="bg-[#0D0F12] border border-white/10 rounded-2xl p-2.5 sm:p-3 text-left space-y-1">
             <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
               <span>Chapter 1 Finale Credits</span>
@@ -318,7 +318,7 @@ export function VictoryModal({
           </div>
 
           {/* Next Chapter Action (Game Continues!) */}
-          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/35 flex flex-col sm:flex-row items-center justify-between gap-3 text-left">
+          <div className="p-3 sm:p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/35 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 text-left">
             <div>
               <p className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
                 <Sun className="w-4 h-4 text-amber-400" />
@@ -331,7 +331,7 @@ export function VictoryModal({
             <button
               type="button"
               onClick={onPlayChapter2}
-              className="w-full sm:w-auto min-h-[42px] px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-xs transition whitespace-nowrap shadow-lg flex items-center justify-center gap-1.5"
+              className="w-full sm:w-auto min-h-[38px] short:min-h-[34px] px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-xs transition whitespace-nowrap shadow-lg flex items-center justify-center gap-1.5"
             >
               <Play className="w-4 h-4 fill-current" /> Enter Chapter 2
             </button>
@@ -339,18 +339,18 @@ export function VictoryModal({
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-2.5 border-t border-white/10 bg-[#14171A] flex items-center justify-center gap-3 shrink-0">
+        <div className="px-4 py-2 short:py-1.5 border-t border-white/10 bg-[#14171A] flex items-center justify-center gap-3 shrink-0">
           <button
             type="button"
             onClick={onNewRun}
-            className="min-h-[36px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition flex items-center gap-1.5"
+            className="min-h-[34px] short:min-h-[30px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition flex items-center gap-1.5"
           >
             <RotateCcw className="w-3.5 h-3.5" /> Reset Run
           </button>
           <button
             type="button"
             onClick={onTitle}
-            className="min-h-[36px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
+            className="min-h-[34px] short:min-h-[30px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
           >
             Main Title
           </button>

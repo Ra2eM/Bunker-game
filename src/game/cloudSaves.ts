@@ -50,6 +50,12 @@ export function makeSafeSaveId(raw?: string): string {
 }
 
 function getLocationLabel(world: WorldState): string {
+  if (world.scene === 'TENT_INTERIOR') {
+    return 'Camp Tent';
+  }
+  if (world.chapter === 2) {
+    return 'Sunstone Desert';
+  }
   if (world.scene === 'BUNKER_INTERIOR') {
     const bunker = world.bunkers.find((b) => b.id === world.activeBunkerId);
     return (bunker?.name ?? 'Shelter 04').slice(0, 80);

@@ -2212,6 +2212,21 @@ export function createDesertTravelerCandidate(
   };
 }
 
+export function createEmptyUpgrades(): Upgrades {
+  return {
+    bootsLevel: 0,
+    maskLevel: 0,
+    packLevel: 0,
+    crowbarLevel: 0,
+    powerBankLevel: 0,
+    suitCapLevel: 0,
+    hullArmorLevel: 0,
+    solarGridLevel: 0,
+    hydroponicsLevel: 0,
+    scavengerRadarLevel: 0,
+  };
+}
+
 export function createChapter2World(_prevWorld?: WorldState): WorldState {
   const base = createInitialWorld();
   const desertBuildings = createDesertBuildings();
@@ -2233,18 +2248,7 @@ export function createChapter2World(_prevWorld?: WorldState): WorldState {
   ];
 
   // Fresh, clean Chapter 2 state — all Chapter 1 upgrades, suits, weapons, bunkers, crates, shops wiped clean!
-  const resetUpgrades: Upgrades = {
-    bootsLevel: 0,
-    maskLevel: 0,
-    packLevel: 0,
-    crowbarLevel: 0,
-    powerBankLevel: 0,
-    suitCapLevel: 0,
-    hullArmorLevel: 0,
-    solarGridLevel: 0,
-    hydroponicsLevel: 0,
-    scavengerRadarLevel: 0,
-  };
+  const resetUpgrades = createEmptyUpgrades();
 
   return {
     ...base,
@@ -2337,7 +2341,7 @@ export function createChapter2World(_prevWorld?: WorldState): WorldState {
     causeOfDeath: null,
     activeInteraction: null,
     lastMessage:
-      'Chapter 2: New Beginning in the Sunstone Desert! Walk left or right of your Tent to dig Stone, Coal & Iron with your Shovel, forge tools, and build a town.',
+      'Chapter 2: New Beginning in the Sunstone Desert! All upgrades & Chapter 1 gear reset to Lv.0—explore left or right of your Tent to dig Stone, Coal & Iron.',
     lastMessageTimer: 7.5,
     cameraX: Math.max(0, tentX - 420),
     cameraY: 0,
@@ -2485,7 +2489,92 @@ export function createInitialWorld(): WorldState {
 export function ensureWorldDefaults(world: WorldState): WorldState {
   world.chapter = world.chapter ?? 1;
   if (!world.desertBuildings) world.desertBuildings = createDesertBuildings();
+  if (!world.upgrades) world.upgrades = createEmptyUpgrades();
+
   if (world.chapter === 2) {
+    const hadDesertResources = Boolean(world.desertResources);
+    const hadTentStorage = Boolean(world.tentStorage);
+    const hadDigSites = Array.isArray(world.digSites);
+    const hasCh1OnlyUpgrades =
+      (world.upgrades.maskLevel ?? 0) > 0 ||
+      (world.upgrades.powerBankLevel ?? 0) > 0 ||
+      (world.upgrades.suitCapLevel ?? 0) > 0 ||
+      (world.upgrades.hullArmorLevel ?? 0) > 0 ||
+      (world.upgrades.solarGridLevel ?? 0) > 0 ||
+      (world.upgrades.hydroponicsLevel ?? 0) > 0 ||
+      (world.upgrades.scavengerRadarLevel ?? 0) > 0;
+    const hasCh1Leftovers =
+      (world.bunkers?.length ?? 0) > 0 ||
+      (world.shops?.length ?? 0) > 0 ||
+      (world.containers?.length ?? 0) > 0 ||
+      (world.hazards?.length ?? 0) > 0 ||
+      (world.survivors?.length ?? 0) > 0 ||
+      (world.player.ownedOutfits?.length ?? 0) > 0 ||
+      (world.player.ownedWeapons?.length ?? 0) > 0;
+    const exceedsCh2UpgradeCaps =
+      (world.upgrades.bootsLevel ?? 0) > 6 ||
+      (world.upgrades.packLevel ?? 0) > 8 ||
+      (world.upgrades.crowbarLevel ?? 0) > 6;
+
+    if (
+      !hadDesertResources ||
+      !hadTentStorage ||
+      !hadDigSites ||
+      hasCh1OnlyUpgrades ||
+      hasCh1Leftovers ||
+      exceedsCh2UpgradeCaps
+    ) {
+      world.upgrades = createEmptyUpgrades();
+      world.tentStorageLevel = 0;
+      world.desertToolTier = Math.min(4, Math.max(1, world.desertToolTier ?? 1));
+      world.bunkers = [];
+      world.shops = [];
+      world.chargeStations = [];
+      world.vehicles = [];
+      world.structures = [];
+      world.storyLogs = [];
+      world.props = [];
+      world.containers = [];
+      world.supplies = [];
+      world.hazards = [];
+      world.projectiles = [];
+      world.survivors = [];
+      world.caps = 0;
+      world.backpack = emptySupplies();
+      world.bunkerSupplies = emptySupplies();
+      world.activeCharging = null;
+      world.crisis = null;
+      world.stormActive = false;
+      world.worldWidth = DESERT_WORLD_WIDTH;
+      world.tentX = DESERT_TENT_X;
+      world.bunkerX = DESERT_TENT_X;
+      world.player.x = DESERT_TENT_X + 18;
+      world.player.y = GROUND_Y - 42;
+      world.player.vx = 0;
+      world.player.vy = 0;
+      world.player.ownedWeapons = [];
+      world.player.ownedOutfits = [];
+      world.player.radiation = 0;
+      world.player.armorShield = 0;
+      world.player.powerBankCharge = 0;
+      world.player.powerBankMax = 0;
+      world.player.ridingVehicleId = null;
+      world.platforms = [
+        {id: 'dg1', x: -120, y: GROUND_Y, w: DESERT_WORLD_WIDTH + 240, h: 80, kind: 'GROUND'},
+        {id: 'dwall_l', x: -120, y: -120, w: 80, h: 720, kind: 'CONCRETE'},
+        {id: 'dwall_r', x: DESERT_WORLD_WIDTH, y: -120, w: 120, h: 720, kind: 'CONCRETE'},
+        {id: 'dp_w1', x: 960, y: 375, w: 150, h: 14, kind: 'ONE_WAY'},
+        {id: 'dp_w2', x: 1880, y: 360, w: 160, h: 14, kind: 'ONE_WAY'},
+        {id: 'dp_w3', x: 2820, y: 380, w: 140, h: 14, kind: 'ONE_WAY'},
+        {id: 'dp_e1', x: 4320, y: 380, w: 150, h: 14, kind: 'ONE_WAY'},
+        {id: 'dp_e2', x: 5180, y: 355, w: 170, h: 14, kind: 'ONE_WAY'},
+        {id: 'dp_e3', x: 6160, y: 370, w: 160, h: 14, kind: 'ONE_WAY'},
+      ];
+      if (world.scene === 'BUNKER_INTERIOR' || world.scene === 'SHOP_INTERIOR') {
+        world.scene = 'TOWN';
+      }
+    }
+
     world.tentX = world.tentX ?? DESERT_TENT_X;
     if (!world.digSites) world.digSites = createDigSites();
     if (!world.desertTravelers) world.desertTravelers = [];
@@ -2511,23 +2600,34 @@ export function ensureWorldDefaults(world: WorldState): WorldState {
     }
     world.desertToolTier = world.desertToolTier ?? 1;
     world.desertSmithedCount = world.desertSmithedCount ?? 0;
-    world.tentStorageLevel = world.tentStorageLevel ?? 0;
+    world.tentStorageLevel = Math.max(0, Math.min(8, world.tentStorageLevel ?? 0));
+    world.upgrades.maskLevel = 0;
+    world.upgrades.powerBankLevel = 0;
+    world.upgrades.suitCapLevel = 0;
+    world.upgrades.hullArmorLevel = 0;
+    world.upgrades.solarGridLevel = 0;
+    world.upgrades.hydroponicsLevel = 0;
+    world.upgrades.scavengerRadarLevel = 0;
+    world.upgrades.bootsLevel = Math.max(0, Math.min(6, world.upgrades.bootsLevel ?? 0));
+    world.upgrades.packLevel = Math.max(0, Math.min(8, world.upgrades.packLevel ?? 0));
+    world.upgrades.crowbarLevel = Math.max(0, Math.min(6, world.upgrades.crowbarLevel ?? 0));
     for (const db of world.desertBuildings) {
       db.stoneCost = db.stoneCost ?? db.scrapCost ?? 6;
       db.coalCost = db.coalCost ?? db.fuelCost ?? 2;
       db.ironCost = db.ironCost ?? 0;
       db.civValue = db.civValue ?? 9;
     }
+  } else {
+    if (!world.chargeStations) world.chargeStations = createChargeStations();
+    if (!world.vehicles) world.vehicles = createVehicles();
+    if (!world.structures) world.structures = createMapStructures();
+    if (!world.storyLogs) world.storyLogs = createStoryLogs();
   }
   if (world.desertPopulation === undefined) {
     world.desertPopulation = (world.desertTravelers ?? []).filter(
       (t) => t.status === 'RESIDENT'
     ).length;
   }
-  if (!world.chargeStations) world.chargeStations = createChargeStations();
-  if (!world.vehicles) world.vehicles = createVehicles();
-  if (!world.structures) world.structures = createMapStructures();
-  if (!world.storyLogs) world.storyLogs = createStoryLogs();
   if (world.activeCharging === undefined) world.activeCharging = null;
 
   world.upgrades.powerBankLevel = world.upgrades.powerBankLevel ?? 0;
@@ -2538,8 +2638,10 @@ export function ensureWorldDefaults(world: WorldState): WorldState {
   world.upgrades.scavengerRadarLevel = world.upgrades.scavengerRadarLevel ?? 0;
 
   world.player.suitMaxCharge = getSuitMaxCharge(world.upgrades);
-  world.player.powerBankMax = getPowerBankMax(world.upgrades);
-  if (world.player.powerBankCharge === undefined) {
+  world.player.powerBankMax = world.chapter === 2 ? 0 : getPowerBankMax(world.upgrades);
+  if (world.chapter === 2) {
+    world.player.powerBankCharge = 0;
+  } else if (world.player.powerBankCharge === undefined) {
     world.player.powerBankCharge = world.player.powerBankMax;
   }
   world.player.armorShield = world.player.armorShield ?? 0;

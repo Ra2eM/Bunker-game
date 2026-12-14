@@ -82,19 +82,19 @@ export function DesertCivModal({
   }
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 safe-hud-padding">
-      <div className="w-full max-w-4xl max-h-[92dvh] bg-[#181B1E] border border-amber-500/35 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
+    <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-1.5 sm:p-4 safe-hud-padding">
+      <div className="w-full max-w-4xl max-h-[94dvh] bg-[#181B1E] border border-amber-500/35 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
         {/* Header */}
-        <div className="px-4 py-2.5 border-b border-white/10 bg-gradient-to-r from-[#2A1C10] via-[#1B1714] to-[#14171A] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+        <div className="px-3.5 sm:px-4 py-2 short:py-1.5 border-b border-white/10 bg-gradient-to-r from-[#2A1C10] via-[#1B1714] to-[#14171A] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-400 shrink-0">
               <Sun className="w-4 h-4" />
             </div>
-            <div>
-              <p className="text-[11px] font-mono-tabular text-amber-400">
+            <div className="min-w-0">
+              <p className="text-[11px] font-mono-tabular text-amber-400 truncate">
                 Chapter 2 · Day {world.day} · Sunstone Town
               </p>
-              <h2 className="font-display text-xl font-bold text-[#F3EFE6] leading-none">
+              <h2 className="font-display text-xl short:text-lg font-bold text-[#F3EFE6] leading-none truncate">
                 Town Construction & Civilization
               </h2>
             </div>
@@ -104,15 +104,15 @@ export function DesertCivModal({
             type="button"
             onClick={onClose}
             aria-label="Close Town Builder"
-            className="min-w-[34px] min-h-[34px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] flex items-center justify-center transition"
+            className="min-w-[34px] min-h-[34px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] flex items-center justify-center transition shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Summary Strip */}
-        <div className="px-4 py-2 bg-[#111315] border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs font-mono-tabular">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="px-3.5 sm:px-4 py-1.5 short:py-1 bg-[#111315] border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs font-mono-tabular shrink-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <span className="flex items-center gap-1 text-amber-300 font-semibold">
               <Sparkles className="w-3.5 h-3.5" /> Civ {civScore}%
             </span>
@@ -137,7 +137,7 @@ export function DesertCivModal({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#D6CFC2]">
+          <div className="hidden sm:flex short:hidden lg:flex flex-wrap items-center gap-2 text-[11px] text-[#D6CFC2]">
             <span className="text-amber-400 font-semibold">Daily Yield:</span>
             {dailyStone > 0 && <span>+{dailyStone} St</span>}
             {dailyCoal > 0 && <span>+{dailyCoal} C</span>}
@@ -156,7 +156,7 @@ export function DesertCivModal({
         </div>
 
         {/* Buildings Grid */}
-        <div className="flex-1 overflow-y-auto custom-scroll p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="flex-1 overflow-y-auto custom-scroll p-2.5 sm:p-4 short:p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {buildings.map((b) => {
             const cost = getDesertBuildingUpgradeCost(b);
             const maxed = b.built && b.level >= 10;
@@ -270,8 +270,8 @@ export function DesertCivModal({
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-2 border-t border-white/10 bg-[#14171A] flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] text-[#9CA3AF]">
+        <div className="px-3.5 sm:px-4 py-2 short:py-1.5 border-t border-white/10 bg-[#14171A] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <span className="hidden sm:inline short:hidden lg:inline text-[11px] text-[#9CA3AF]">
             Higher Civilization attracts more wandering desert travelers and increases their odds to stay.
           </span>
           <div className="flex items-center gap-2 ml-auto">
@@ -279,7 +279,7 @@ export function DesertCivModal({
               type="button"
               onClick={onRestDesertDay}
               disabled={(world.player.sleepCooldownTimer ?? 0) > 0}
-              className="min-h-[34px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-[#111315] font-bold text-xs transition whitespace-nowrap"
+              className="min-h-[34px] short:min-h-[30px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-[#111315] font-bold text-xs transition whitespace-nowrap"
             >
               {(world.player.sleepCooldownTimer ?? 0) > 0
                 ? `Rest (${Math.ceil(world.player.sleepCooldownTimer!)}s)`
@@ -288,7 +288,7 @@ export function DesertCivModal({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[34px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
+              className="min-h-[34px] short:min-h-[30px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
             >
               Close
             </button>

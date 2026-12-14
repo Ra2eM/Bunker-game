@@ -83,18 +83,18 @@ export function HudOverlay({
   return (
     <>
       {/* TOP HUD: Balanced 2-row corners so left and right clusters never collide */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-20 safe-hud-padding flex flex-col gap-1.5">
-        <div className="flex items-start justify-between gap-2">
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-20 safe-hud-padding flex flex-col gap-1 short:gap-0.5">
+        <div className="flex items-start justify-between gap-1.5 sm:gap-2">
           {/* Top-Left: 3 Separate Survival Bars (Row 1) + Rad/Suit/Bank Row (Row 2) */}
-          <div className="flex flex-col gap-1 shrink-0">
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-col gap-1 short:gap-0.5 min-w-0 shrink">
+            <div className="flex items-center gap-1 sm:gap-1.5">
               {/* Separate Health Bar */}
               <div
-                className="bg-[#111315]/88 backdrop-blur-md border border-red-400/25 rounded-xl px-2.5 py-1 shadow-lg"
+                className="bg-[#111315]/88 backdrop-blur-md border border-red-400/25 rounded-xl px-1.5 sm:px-2.5 py-1 short:py-0.5 shadow-lg"
                 title="Health"
               >
-                <div className="flex items-center justify-between gap-2 text-[10px] leading-none font-mono-tabular mb-1 whitespace-nowrap">
-                  <span className="flex items-center gap-1 font-semibold text-red-300">
+                <div className="flex items-center justify-between gap-1 sm:gap-2 text-[9px] sm:text-[10px] leading-none font-mono-tabular mb-0.5 sm:mb-1 whitespace-nowrap">
+                  <span className="flex items-center gap-0.5 sm:gap-1 font-semibold text-red-300">
                     <Heart className="w-2.5 h-2.5 text-red-400 shrink-0" />
                     <span className="hidden lg:inline">Health</span>
                     <span className="lg:hidden">HP</span>
@@ -115,11 +115,11 @@ export function HudOverlay({
 
               {/* Separate Hunger Bar */}
               <div
-                className="bg-[#111315]/88 backdrop-blur-md border border-amber-400/25 rounded-xl px-2.5 py-1 shadow-lg"
+                className="bg-[#111315]/88 backdrop-blur-md border border-amber-400/25 rounded-xl px-1.5 sm:px-2.5 py-1 short:py-0.5 shadow-lg"
                 title="Hunger"
               >
-                <div className="flex items-center justify-between gap-2 text-[10px] leading-none font-mono-tabular mb-1 whitespace-nowrap">
-                  <span className="flex items-center gap-1 font-semibold text-amber-300">
+                <div className="flex items-center justify-between gap-1 sm:gap-2 text-[9px] sm:text-[10px] leading-none font-mono-tabular mb-0.5 sm:mb-1 whitespace-nowrap">
+                  <span className="flex items-center gap-0.5 sm:gap-1 font-semibold text-amber-300">
                     <Utensils className="w-2.5 h-2.5 text-amber-400 shrink-0" />
                     <span className="hidden lg:inline">Hunger</span>
                     <span className="lg:hidden">Food</span>
@@ -144,7 +144,7 @@ export function HudOverlay({
 
               {/* Separate Stamina Bar */}
               <div
-                className={`bg-[#111315]/88 backdrop-blur-md border rounded-xl px-2.5 py-1 shadow-lg ${
+                className={`bg-[#111315]/88 backdrop-blur-md border rounded-xl px-1.5 sm:px-2.5 py-1 short:py-0.5 shadow-lg ${
                   hud.isExhausted ? 'border-orange-400/65' : 'border-sky-400/25'
                 }`}
                 title={
@@ -153,9 +153,9 @@ export function HudOverlay({
                     : 'Stamina'
                 }
               >
-                <div className="flex items-center justify-between gap-2 text-[10px] leading-none font-mono-tabular mb-1 whitespace-nowrap">
+                <div className="flex items-center justify-between gap-1 sm:gap-2 text-[9px] sm:text-[10px] leading-none font-mono-tabular mb-0.5 sm:mb-1 whitespace-nowrap">
                   <span
-                    className={`flex items-center gap-1 font-semibold ${
+                    className={`flex items-center gap-0.5 sm:gap-1 font-semibold ${
                       hud.isExhausted ? 'text-orange-300' : 'text-sky-300'
                     }`}
                   >
@@ -182,21 +182,21 @@ export function HudOverlay({
 
             {/* Row 2: Desert Materials (Ch.2) OR Rad/Suit/Bank (Ch.1) */}
             {isCh2 ? (
-              <div className="flex items-center gap-1.5 whitespace-nowrap">
-                <div className="flex items-center gap-2 bg-[#111315]/85 backdrop-blur-sm border border-amber-500/25 rounded-lg px-2 py-0.5 min-h-[28px] text-[10px] sm:text-[11px] font-mono-tabular">
-                  <span className="flex items-center gap-1 text-amber-300 font-semibold" title="Stone (Satchel + Tent)">
+              <div className="flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
+                <div className="flex items-center gap-1.5 sm:gap-2 bg-[#111315]/85 backdrop-blur-sm border border-amber-500/25 rounded-lg px-1.5 sm:px-2 py-0.5 min-h-[26px] short:min-h-[24px] text-[10px] sm:text-[11px] font-mono-tabular">
+                  <span className="flex items-center gap-0.5 sm:gap-1 text-amber-300 font-semibold" title="Stone (Satchel + Tent)">
                     <Mountain className="w-3 h-3 shrink-0" />
                     {hud.desertResources.stone + hud.tentStorage.stone}
                   </span>
-                  <span className="flex items-center gap-1 text-slate-300 font-semibold" title="Coal (Satchel + Tent)">
+                  <span className="flex items-center gap-0.5 sm:gap-1 text-slate-300 font-semibold" title="Coal (Satchel + Tent)">
                     <Flame className="w-3 h-3 text-orange-400 shrink-0" />
                     {hud.desertResources.coal + hud.tentStorage.coal}
                   </span>
-                  <span className="flex items-center gap-1 text-orange-300 font-semibold" title="Iron Ore (Satchel + Tent)">
+                  <span className="flex items-center gap-0.5 sm:gap-1 text-orange-300 font-semibold" title="Iron Ore (Satchel + Tent)">
                     <Hammer className="w-3 h-3 shrink-0" />
                     {hud.desertResources.iron + hud.tentStorage.iron}
                   </span>
-                  <span className="flex items-center gap-1 text-sky-300 font-semibold" title="Forged Toolkits">
+                  <span className="flex items-center gap-0.5 sm:gap-1 text-sky-300 font-semibold" title="Forged Toolkits">
                     <Wrench className="w-3 h-3 shrink-0" />
                     {hud.desertResources.forgedTools + hud.tentStorage.forgedTools}
                   </span>
@@ -204,17 +204,17 @@ export function HudOverlay({
 
                 <div
                   title={`Equipped Tool: ${hud.desertToolName}`}
-                  className="hidden sm:flex items-center gap-1 bg-[#111315]/85 border border-orange-400/30 rounded-lg px-2 py-0.5 min-h-[28px] text-[10px] sm:text-[11px] font-mono-tabular text-orange-200 font-semibold"
+                  className="hidden sm:flex items-center gap-1 bg-[#111315]/85 border border-orange-400/30 rounded-lg px-2 py-0.5 min-h-[26px] short:min-h-[24px] text-[10px] sm:text-[11px] font-mono-tabular text-orange-200 font-semibold"
                 >
                   <Pickaxe className="w-3 h-3 text-orange-400 shrink-0" />
                   <span>T{hud.desertToolTier} Shovel</span>
                 </div>
               </div>
             ) : (
-              <div className="flex items-center gap-1.5 whitespace-nowrap">
-                <div className="flex items-center gap-1.5 bg-[#111315]/82 backdrop-blur-sm border border-white/10 rounded-lg px-2 py-0.5 min-h-[28px] text-[10px] sm:text-[11px] font-mono-tabular">
+              <div className="flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
+                <div className="flex items-center gap-1 sm:gap-1.5 bg-[#111315]/82 backdrop-blur-sm border border-white/10 rounded-lg px-1.5 sm:px-2 py-0.5 min-h-[26px] short:min-h-[24px] text-[10px] sm:text-[11px] font-mono-tabular">
                   <span
-                    className={`flex items-center gap-1 font-semibold ${
+                    className={`flex items-center gap-0.5 sm:gap-1 font-semibold ${
                       hud.radiation >= 60 ? 'text-red-300' : 'text-lime-300'
                     }`}
                   >
@@ -223,7 +223,7 @@ export function HudOverlay({
                   </span>
                   <span className="text-white/20">|</span>
                   <span
-                    className={`flex items-center gap-1 font-semibold ${
+                    className={`flex items-center gap-0.5 sm:gap-1 font-semibold ${
                       suitWarning
                         ? 'text-red-300'
                         : hud.suitCharge <= 25 && outfit.usesCharge
@@ -244,7 +244,7 @@ export function HudOverlay({
                   type="button"
                   onClick={onTogglePowerBank}
                   title="Stream Power Bank into Suit (R)"
-                  className={`pointer-events-auto min-h-[28px] px-2 py-0.5 rounded-lg border text-[10px] sm:text-[11px] font-bold font-mono-tabular flex items-center gap-1 active:scale-95 transition shadow ${
+                  className={`pointer-events-auto min-h-[26px] short:min-h-[24px] px-1.5 sm:px-2 py-0.5 rounded-lg border text-[10px] sm:text-[11px] font-bold font-mono-tabular flex items-center gap-1 active:scale-95 transition shadow ${
                     hud.activeCharging?.target === 'POWER_BANK_TRANSFER'
                       ? 'bg-sky-500/30 border-sky-300 text-sky-100'
                       : hud.powerBankCharge > 0
@@ -314,17 +314,18 @@ export function HudOverlay({
           </div>
 
           {/* Top-Right: Logs/Build + Bag + System */}
-          <div className="flex flex-col items-end gap-1 shrink-0">
+          <div className="flex flex-col items-end gap-1 short:gap-0.5 shrink-0">
             <div className="flex items-center gap-1 sm:gap-1.5">
               {isCh2 && onOpenDesertCiv && (
                 <button
                   type="button"
                   onClick={onOpenDesertCiv}
                   title="Build Desert Town"
-                  className="pointer-events-auto min-h-[32px] sm:min-h-[34px] px-2.5 py-0.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-mono-tabular text-[11px] sm:text-xs font-bold flex items-center gap-1.5 active:scale-95 transition whitespace-nowrap shadow-lg"
+                  className="pointer-events-auto min-h-[30px] sm:min-h-[34px] short:min-h-[28px] px-2 sm:px-2.5 py-0.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-mono-tabular text-[10px] sm:text-xs font-bold flex items-center gap-1 active:scale-95 transition whitespace-nowrap shadow-lg"
                 >
                   <Building2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>Town ({hud.desertBuiltCount}/{hud.desertTotalCount})</span>
+                  <span className="hidden sm:inline">Town ({hud.desertBuiltCount}/{hud.desertTotalCount})</span>
+                  <span className="sm:hidden">{hud.desertBuiltCount}/{hud.desertTotalCount}</span>
                 </button>
               )}
               {!isCh2 && (
@@ -333,7 +334,7 @@ export function HudOverlay({
                   onClick={onOpenStory}
                   aria-label="Open Story Archive"
                   title="Story Archive (L)"
-                  className="pointer-events-auto min-h-[32px] sm:min-h-[34px] px-2.5 py-0.5 rounded-xl bg-[#111315]/88 backdrop-blur-md hover:bg-[#1E2328] border border-white/15 text-[#F3EFE6] font-mono-tabular text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 active:scale-95 transition whitespace-nowrap shadow-lg"
+                  className="pointer-events-auto min-h-[30px] sm:min-h-[34px] short:min-h-[28px] px-2 sm:px-2.5 py-0.5 rounded-xl bg-[#111315]/88 backdrop-blur-md hover:bg-[#1E2328] border border-white/15 text-[#F3EFE6] font-mono-tabular text-[10px] sm:text-xs font-semibold flex items-center gap-1 active:scale-95 transition whitespace-nowrap shadow-lg"
                 >
                   <BookOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                   <span>
@@ -346,7 +347,7 @@ export function HudOverlay({
                 type="button"
                 onClick={onOpenBackpack}
                 aria-label={isCh2 ? 'View Satchel' : 'View Backpack'}
-                className="pointer-events-auto min-h-[32px] sm:min-h-[34px] px-2.5 py-0.5 rounded-xl bg-[#111315]/88 backdrop-blur-md hover:bg-[#1E2328] border border-white/15 text-[#F3EFE6] font-mono-tabular text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 active:scale-95 transition whitespace-nowrap shadow-lg"
+                className="pointer-events-auto min-h-[30px] sm:min-h-[34px] short:min-h-[28px] px-2 sm:px-2.5 py-0.5 rounded-xl bg-[#111315]/88 backdrop-blur-md hover:bg-[#1E2328] border border-white/15 text-[#F3EFE6] font-mono-tabular text-[10px] sm:text-xs font-semibold flex items-center gap-1 active:scale-95 transition whitespace-nowrap shadow-lg"
               >
                 <Backpack className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                 <span>
@@ -359,7 +360,7 @@ export function HudOverlay({
                   type="button"
                   onClick={onToggleMute}
                   aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-                  className="pointer-events-auto min-w-[28px] min-h-[28px] flex items-center justify-center rounded-lg hover:bg-white/10 text-[#E2DDD5] transition"
+                  className="pointer-events-auto min-w-[26px] min-h-[26px] sm:min-w-[28px] sm:min-h-[28px] flex items-center justify-center rounded-lg hover:bg-white/10 text-[#E2DDD5] transition"
                 >
                   {muted ? (
                     <VolumeX className="w-3.5 h-3.5" />
@@ -385,7 +386,7 @@ export function HudOverlay({
                   type="button"
                   onClick={onPause}
                   aria-label="Pause menu"
-                  className="pointer-events-auto min-h-[28px] px-2 flex items-center justify-center gap-1 rounded-lg bg-white/10 hover:bg-white/20 text-[#F3EFE6] text-[11px] font-semibold transition"
+                  className="pointer-events-auto min-h-[26px] sm:min-h-[28px] px-1.5 sm:px-2 flex items-center justify-center gap-1 rounded-lg bg-white/10 hover:bg-white/20 text-[#F3EFE6] text-[10px] sm:text-[11px] font-semibold transition"
                 >
                   <Pause className="w-3 h-3" />
                   <span className="hidden md:inline">Pause</span>
@@ -394,7 +395,7 @@ export function HudOverlay({
             </div>
 
             {isCh2 ? (
-              <div className="flex lg:hidden items-center gap-1.5 min-h-[28px] bg-[#111315]/85 border border-white/10 rounded-lg px-2 py-0.5 text-[10px] sm:text-[11px] font-mono-tabular text-[#D6CFC2] whitespace-nowrap">
+              <div className="flex lg:hidden items-center gap-1 sm:gap-1.5 min-h-[26px] short:min-h-[24px] bg-[#111315]/85 border border-white/10 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-mono-tabular text-[#D6CFC2] whitespace-nowrap">
                 <span>D{hud.day}</span>
                 <span>·</span>
                 <span className={hud.isNight ? 'text-sky-300 font-bold' : 'text-amber-300 font-semibold'}>
@@ -406,19 +407,19 @@ export function HudOverlay({
                 </span>
               </div>
             ) : (
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1 sm:gap-1.5">
                 <button
                   type="button"
                   onClick={onCycleWeapon}
                   title="Switch Weapon (Q)"
-                  className="pointer-events-auto min-h-[28px] px-2 py-0.5 rounded-lg bg-[#111315]/88 backdrop-blur-md hover:bg-[#1E2328] border border-white/15 text-[10px] sm:text-[11px] font-mono-tabular flex items-center gap-1 active:scale-95 transition whitespace-nowrap shadow"
+                  className="pointer-events-auto min-h-[26px] short:min-h-[24px] px-1.5 sm:px-2 py-0.5 rounded-lg bg-[#111315]/88 backdrop-blur-md hover:bg-[#1E2328] border border-white/15 text-[10px] sm:text-[11px] font-mono-tabular flex items-center gap-1 active:scale-95 transition whitespace-nowrap shadow"
                   style={{borderColor: `${weaponRarity.border}66`}}
                 >
                   <Crosshair
                     className="w-3 h-3 shrink-0"
                     style={{color: weaponRarity.color}}
                   />
-                  <span className="font-semibold text-[#F3EFE6]">
+                  <span className="font-semibold text-[#F3EFE6] max-w-[74px] sm:max-w-none truncate">
                     {weapon.name}
                   </span>
                   {weapon.kind === 'RANGED' && (
@@ -426,12 +427,12 @@ export function HudOverlay({
                   )}
                 </button>
 
-                <div className="flex items-center gap-1 min-h-[28px] px-2 py-0.5 rounded-lg bg-[#111315]/88 backdrop-blur-md border border-white/10 font-mono-tabular text-[10px] sm:text-[11px] text-amber-300 font-semibold shadow">
+                <div className="flex items-center gap-1 min-h-[26px] short:min-h-[24px] px-1.5 sm:px-2 py-0.5 rounded-lg bg-[#111315]/88 backdrop-blur-md border border-white/10 font-mono-tabular text-[10px] sm:text-[11px] text-amber-300 font-semibold shadow">
                   <Coins className="w-3 h-3 shrink-0" />
                   <span>{hud.caps}</span>
                 </div>
 
-                <div className="flex lg:hidden items-center gap-1.5 min-h-[28px] bg-[#111315]/82 border border-white/10 rounded-lg px-2 py-0.5 text-[10px] sm:text-[11px] font-mono-tabular text-[#D6CFC2] whitespace-nowrap">
+                <div className="flex lg:hidden items-center gap-1 sm:gap-1.5 min-h-[26px] short:min-h-[24px] bg-[#111315]/82 border border-white/10 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-mono-tabular text-[#D6CFC2] whitespace-nowrap">
                   <span>D{hud.day}</span>
                   <span>·</span>
                   <span className={hud.stormActive ? 'text-amber-400 font-bold' : ''}>
@@ -448,9 +449,9 @@ export function HudOverlay({
         </div>
 
         {/* Center Alerts, Active Charging & Field Toasts */}
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex flex-col items-center gap-1 short:gap-0.5">
           {suitWarning && (
-            <div className="flex items-center gap-1.5 bg-red-600/90 border border-red-300/60 rounded-xl px-3 py-1 text-[11px] font-bold text-white shadow-lg">
+            <div className="max-w-[min(28rem,calc(100vw-24px))] flex items-center gap-1.5 bg-red-600/90 border border-red-300/60 rounded-xl px-2.5 sm:px-3 py-1 short:py-0.5 text-[10px] sm:text-[11px] font-bold text-white shadow-lg">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               <span>
                 {!outfit.usesCharge
@@ -461,7 +462,7 @@ export function HudOverlay({
           )}
 
           {hud.crisis && (
-            <div className="flex items-center gap-1.5 bg-red-900/90 border border-red-400/60 rounded-xl px-3 py-1 text-[11px] font-semibold text-red-100 shadow-lg">
+            <div className="max-w-[min(28rem,calc(100vw-24px))] flex items-center gap-1.5 bg-red-900/90 border border-red-400/60 rounded-xl px-2.5 sm:px-3 py-1 short:py-0.5 text-[10px] sm:text-[11px] font-semibold text-red-100 shadow-lg">
               <AlertTriangle className="w-3.5 h-3.5 text-red-300 shrink-0" />
               <span>
                 CRITICAL: {hud.crisis.title} (Enter Generator Core Door in Bunker)
@@ -470,7 +471,7 @@ export function HudOverlay({
           )}
 
           {hud.activeCharging && (
-            <div className="w-60 bg-[#111315]/94 border border-sky-400/50 rounded-xl px-3 py-1.5 shadow-lg">
+            <div className="w-56 sm:w-60 bg-[#111315]/94 border border-sky-400/50 rounded-xl px-3 py-1.5 short:py-1 shadow-lg">
               <div className="flex items-center justify-between text-[11px] font-mono-tabular text-sky-200 mb-1">
                 <span className="font-semibold truncate">
                   {hud.activeCharging.label}
@@ -492,15 +493,15 @@ export function HudOverlay({
           )}
 
           {hud.lastMessage && (
-            <div className="max-w-md bg-[#181B1E]/92 border border-amber-500/35 rounded-xl px-3 py-1 text-[11px] text-[#F3EFE6] text-center shadow-lg">
+            <div className="max-w-[min(28rem,calc(100vw-24px))] bg-[#181B1E]/92 border border-amber-500/35 rounded-xl px-2.5 sm:px-3 py-1 short:py-0.5 text-[10px] sm:text-[11px] text-[#F3EFE6] text-center shadow-lg">
               {hud.lastMessage}
             </div>
           )}
         </div>
       </div>
 
-      {/* BOTTOM-CENTER ZONE: Dedicated open area between Left D-pad and Right Action Buttons */}
-      <div className="pointer-events-none fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1 max-w-[calc(100vw-350px)] sm:max-w-[380px] md:max-w-[460px]">
+      {/* BOTTOM-CENTER ZONE: Clears touch buttons in narrow portrait and sits between D-pad & Jump in 19.5:9 landscape */}
+      <div className="pointer-events-none fixed bottom-[118px] sm:bottom-2.5 short:bottom-2 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1 max-w-[calc(100vw-24px)] sm:max-w-[min(440px,calc(100vw-310px))] short:max-w-[min(420px,calc(100vw-290px))]">
         {/* Desktop clickable interact prompt (Touch devices already get the large amber button on bottom-right) */}
         {!showTouchControls && hud.interaction && (
           <button

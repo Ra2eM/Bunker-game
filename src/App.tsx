@@ -688,9 +688,13 @@ export default function App() {
           canvas.height = targetH;
         }
 
-        const scale = cssH / VIRTUAL_HEIGHT;
+        const minPortraitViewW = 440;
+        const scale =
+          cssW < cssH
+            ? Math.min(cssH / VIRTUAL_HEIGHT, cssW / minPortraitViewW)
+            : cssH / VIRTUAL_HEIGHT;
         const viewW = cssW / scale;
-        const viewH = VIRTUAL_HEIGHT;
+        const viewH = cssH / scale;
 
         if (screen === 'PLAYING') {
           stepWorld(worldRef.current, inputRef.current, dt, viewW, {
@@ -2104,28 +2108,28 @@ export default function App() {
 
           {screen === 'PAUSED' && (
             <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 safe-hud-padding">
-              <div className="w-full max-w-2xl max-h-full bg-[#181B1E] border border-white/15 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
+              <div className="w-full max-w-2xl max-h-[94dvh] bg-[#181B1E] border border-white/15 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
                 {/* Pause Header */}
-                <div className="px-4 sm:px-5 py-3 border-b border-white/10 bg-[#14171A] flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-mono-tabular text-amber-400">
+                <div className="px-3.5 sm:px-5 py-2.5 short:py-2 border-b border-white/10 bg-[#14171A] flex items-center justify-between gap-3 shrink-0">
+                  <div className="min-w-0">
+                    <p className="text-[11px] sm:text-xs font-mono-tabular text-amber-400 truncate">
                       Day {hud.day} · {hud.activeLocationTitle} · Auto-Save Active
                     </p>
-                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F3EFE6] leading-none">
+                    <h2 className="font-display text-xl sm:text-3xl short:text-xl font-bold text-[#F3EFE6] leading-none">
                       Pause Menu
                     </h2>
                   </div>
                   <button
                     type="button"
                     onClick={() => setScreen('PLAYING')}
-                    className="min-h-[40px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-xs transition whitespace-nowrap"
+                    className="min-h-[38px] short:min-h-[34px] px-3.5 sm:px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-xs transition whitespace-nowrap shrink-0"
                   >
                     Resume Game
                   </button>
                 </div>
 
                 {/* Scrollable Body (landscape friendly 2-column grid) */}
-                <div className="flex-1 custom-scroll p-3 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="flex-1 custom-scroll p-3 sm:p-5 short:p-3 grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 short:gap-2.5">
                   {/* Left: Status & Controls */}
                   <div className="space-y-3">
                     {hud.chapter === 2 ? (
@@ -2403,18 +2407,18 @@ export default function App() {
           )}
 
           {screen === 'GAME_OVER' && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-              <div className="w-full max-w-md bg-[#181B1E] border border-white/15 rounded-2xl p-6 space-y-4 shadow-2xl">
+            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 safe-hud-padding">
+              <div className="w-full max-w-md max-h-[94dvh] overflow-y-auto custom-scroll bg-[#181B1E] border border-white/15 rounded-2xl p-4 sm:p-6 short:p-3.5 space-y-3 sm:space-y-4 short:space-y-2.5 shadow-2xl">
                 <div>
                   <p className="text-xs font-mono-tabular font-semibold text-red-400">
                     {hud.chapter === 2 ? 'Desert Journey Ended' : 'Expedition Lost'}
                   </p>
-                  <h2 className="font-display text-4xl font-bold text-[#F3EFE6] mt-0.5">
+                  <h2 className="font-display text-3xl sm:text-4xl short:text-2xl font-bold text-[#F3EFE6] mt-0.5 leading-none">
                     {hud.chapter === 2 ? 'Overcome by the Dunes' : 'Lost in the Ashfall'}
                   </h2>
                 </div>
 
-                <p className="text-sm text-[#D6CFC2] leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#D6CFC2] leading-relaxed">
                   {worldRef.current.causeOfDeath ??
                     (hud.chapter === 2
                       ? 'You collapsed in the desert before reaching your Tent.'
@@ -2520,24 +2524,24 @@ export default function App() {
       )}
 
       {isPortraitMobile && !dismissPortraitWarn && isTouchDevice && (
-        <div className="fixed inset-0 z-50 bg-[#111315]/95 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
-            <RotateCw className="w-7 h-7" />
+        <div className="fixed inset-0 z-50 bg-[#111315]/95 backdrop-blur-md flex flex-col items-center justify-center p-5 text-center gap-3 overflow-y-auto custom-scroll safe-hud-padding">
+          <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+            <RotateCw className="w-6 h-6" />
           </div>
           <div className="max-w-xs space-y-1.5">
             <h2 className="font-display text-2xl font-bold text-[#F3EFE6]">
-              Rotate iPhone to Landscape
+              Landscape Recommended
             </h2>
             <p className="text-xs text-[#9CA3AF] leading-relaxed">
-              Ashfall Bunker is built for widescreen landscape play with ergonomic left & right thumb controls.
+              Both portrait and 19.5:9 widescreen landscape are supported, with landscape giving the widest view for thumb controls.
             </p>
           </div>
           <button
             type="button"
             onClick={() => setDismissPortraitWarn(true)}
-            className="min-h-[44px] px-5 rounded-xl bg-white/10 text-xs font-semibold text-[#E2DDD5]"
+            className="min-h-[42px] px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-bold text-[#111315] transition"
           >
-            Continue Anyway
+            Continue in Portrait
           </button>
         </div>
       )}

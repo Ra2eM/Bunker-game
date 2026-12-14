@@ -68,19 +68,19 @@ export function SmithingModal({
   const activeBuilds = (world.desertBuildings ?? []).filter((b) => b.constructing);
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 safe-hud-padding">
-      <div className="w-full max-w-3xl max-h-[92dvh] bg-[#181B1E] border border-orange-500/40 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
+    <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-1.5 sm:p-4 safe-hud-padding">
+      <div className="w-full max-w-3xl max-h-[94dvh] bg-[#181B1E] border border-orange-500/40 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
         {/* Header */}
-        <div className="px-4 py-2.5 border-b border-white/10 bg-[#14171A] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+        <div className="px-3.5 sm:px-4 py-2 short:py-1.5 border-b border-white/10 bg-[#14171A] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-orange-500/20 border border-orange-400/40 flex items-center justify-center text-orange-400 shrink-0">
               <Anvil className="w-4 h-4" />
             </div>
-            <div>
-              <p className="text-[11px] font-mono-tabular text-orange-300">
+            <div className="min-w-0">
+              <p className="text-[11px] font-mono-tabular text-orange-300 truncate">
                 Equipped: {getDesertToolName(currentTier)} (Tier {currentTier}/4)
               </p>
-              <h2 className="font-display text-xl font-bold text-[#F3EFE6] leading-none">
+              <h2 className="font-display text-xl short:text-lg font-bold text-[#F3EFE6] leading-none truncate">
                 Camp Forge & Smithing Anvil
               </h2>
             </div>
@@ -90,14 +90,14 @@ export function SmithingModal({
             type="button"
             onClick={onClose}
             aria-label="Close Smithing Forge"
-            className="min-w-[34px] min-h-[34px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] flex items-center justify-center transition"
+            className="min-w-[34px] min-h-[34px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] flex items-center justify-center transition shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Material Pool Summary */}
-        <div className="px-4 py-2 bg-[#111315] border-b border-white/10 flex flex-wrap items-center gap-3 text-xs font-mono-tabular">
+        <div className="px-3.5 sm:px-4 py-1.5 short:py-1 bg-[#111315] border-b border-white/10 flex flex-wrap items-center gap-2.5 sm:gap-3 text-[11px] sm:text-xs font-mono-tabular shrink-0">
           <span className="flex items-center gap-1 text-amber-300 font-semibold">
             <Mountain className="w-3.5 h-3.5" /> {totalStone} Stone
           </span>
@@ -110,13 +110,13 @@ export function SmithingModal({
           <span className="flex items-center gap-1 text-sky-300 font-semibold">
             <Wrench className="w-3.5 h-3.5" /> {totalToolkits} Toolkits
           </span>
-          <span className="text-[11px] text-[#9CA3AF] ml-auto">
+          <span className="hidden sm:inline short:hidden lg:inline text-[11px] text-[#9CA3AF] ml-auto">
             Draws from Satchel & Tent Chest
           </span>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto custom-scroll p-3 sm:p-4 space-y-3">
+        <div className="flex-1 overflow-y-auto custom-scroll p-2.5 sm:p-4 short:p-2.5 space-y-3">
           {/* Shovel-Pick Forging Tiers */}
           <div className="space-y-1.5">
             <h3 className="text-xs font-bold text-amber-300">
@@ -277,11 +277,11 @@ export function SmithingModal({
           )}
         </div>
 
-        <div className="px-4 py-2 border-t border-white/10 bg-[#14171A] flex justify-end">
+        <div className="px-3.5 sm:px-4 py-2 short:py-1.5 border-t border-white/10 bg-[#14171A] flex justify-end shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[34px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
+            className="min-h-[34px] short:min-h-[30px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
           >
             Back to Camp
           </button>

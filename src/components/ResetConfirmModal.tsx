@@ -19,8 +19,8 @@ export function ResetConfirmModal({
   const [selectedChapter, setSelectedChapter] = useState<1 | 2>(defaultChapter);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 safe-hud-padding">
-      <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto custom-scroll bg-[#181B1E] border border-red-500/35 rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl">
+    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 safe-hud-padding">
+      <div className="w-full max-w-md max-h-[94dvh] overflow-y-auto custom-scroll bg-[#181B1E] border border-red-500/35 rounded-2xl p-3.5 sm:p-5 short:p-3 space-y-3 sm:space-y-4 short:space-y-2.5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-red-500/15 border border-red-500/35 flex items-center justify-center text-red-400 shrink-0">

@@ -49,15 +49,15 @@ export function WardrobeModal({
 
   return (
     <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-1.5 sm:p-4 safe-hud-padding">
-      <div className="w-full max-w-4xl max-h-[92vh] sm:max-h-[90vh] bg-[#181B1E] border border-white/15 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
+      <div className="w-full max-w-4xl max-h-[94dvh] bg-[#181B1E] border border-white/15 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
         {/* Header */}
-        <div className="px-3 sm:px-4 py-2.5 sm:py-3 border-b border-white/10 bg-[#14171A] flex items-center justify-between gap-2 shrink-0">
+        <div className="px-3 sm:px-4 py-2 sm:py-3 short:py-1.5 border-b border-white/10 bg-[#14171A] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-sky-500/15 border border-sky-500/35 flex items-center justify-center text-sky-400 shrink-0">
               <Shirt className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-display text-lg sm:text-2xl font-bold text-[#F3EFE6] leading-none truncate">
+              <h2 className="font-display text-lg sm:text-2xl short:text-lg font-bold text-[#F3EFE6] leading-none truncate">
                 5 Suit Charging Stations & Storage Garage
               </h2>
               <p className="text-[11px] sm:text-xs font-mono-tabular text-[#9CA3AF] mt-0.5 truncate">
@@ -71,7 +71,7 @@ export function WardrobeModal({
               type="button"
               onClick={onClose}
               aria-label="Close wardrobe garage"
-              className="min-w-[36px] min-h-[36px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] flex items-center justify-center transition"
+              className="min-w-[34px] min-h-[34px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] flex items-center justify-center transition"
             >
               <X className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
@@ -79,7 +79,7 @@ export function WardrobeModal({
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 custom-scroll p-2.5 sm:p-5 space-y-3 sm:space-y-4 overflow-y-auto">
+        <div className="flex-1 custom-scroll p-2.5 sm:p-5 short:p-2.5 space-y-3 sm:space-y-4 overflow-y-auto">
           {/* Quick Storage Actions Bar */}
           <div className="bg-[#111315] border border-white/10 rounded-xl p-2.5 sm:p-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
             <div className="flex items-center gap-2 min-w-0">
@@ -231,12 +231,12 @@ export function WardrobeModal({
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-2.5 border-t border-white/10 bg-[#14171A] flex items-center justify-between gap-2 text-xs text-[#9CA3AF] shrink-0">
-          <span>Manage your 5 suit charging stations and backup gear in bunker storage.</span>
+        <div className="px-3 sm:px-4 py-2 short:py-1.5 border-t border-white/10 bg-[#14171A] flex items-center justify-between gap-2 text-xs text-[#9CA3AF] shrink-0">
+          <span className="truncate">Manage your 5 suit charging stations and backup gear in bunker storage.</span>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
+            className="min-h-[36px] short:min-h-[32px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition shrink-0"
           >
             Done
           </button>

@@ -144,19 +144,19 @@ export function TentModal({
   const totalPool = (k: DesertResourceKey) => satchel[k] + chest[k];
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 safe-hud-padding">
-      <div className="w-full max-w-3xl max-h-[92dvh] bg-[#181B1E] border border-amber-500/35 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
+    <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-1.5 sm:p-4 safe-hud-padding">
+      <div className="w-full max-w-3xl max-h-[94dvh] bg-[#181B1E] border border-amber-500/35 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
         {/* Header */}
-        <div className="px-4 py-2.5 border-b border-white/10 bg-[#14171A] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+        <div className="px-3.5 sm:px-4 py-2 short:py-1.5 border-b border-white/10 bg-[#14171A] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-400 shrink-0">
               <Tent className="w-4 h-4" />
             </div>
-            <div>
-              <p className="text-[11px] font-mono-tabular text-amber-400">
+            <div className="min-w-0">
+              <p className="text-[11px] font-mono-tabular text-amber-400 truncate">
                 Camp Tent · Day {world.day} · Satchel {satchelLoad}/{satchelCap}
               </p>
-              <h2 className="font-display text-xl font-bold text-[#F3EFE6] leading-none">
+              <h2 className="font-display text-xl short:text-lg font-bold text-[#F3EFE6] leading-none truncate">
                 Tent Storage & Upgrade Ledger
               </h2>
             </div>
@@ -166,14 +166,14 @@ export function TentModal({
             type="button"
             onClick={onClose}
             aria-label="Close Tent menu"
-            className="min-w-[34px] min-h-[34px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] flex items-center justify-center transition"
+            className="min-w-[34px] min-h-[34px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] flex items-center justify-center transition shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Tab Strip & Quick Camp Meal */}
-        <div className="px-4 py-2 border-b border-white/10 bg-[#111315] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-3.5 sm:px-4 py-1.5 short:py-1 border-b border-white/10 bg-[#111315] flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-1 p-1 bg-[#181B1E] rounded-lg border border-white/10">
             <button
               type="button"
@@ -222,7 +222,7 @@ export function TentModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto custom-scroll p-3 sm:p-4">
+        <div className="flex-1 overflow-y-auto custom-scroll p-2.5 sm:p-4 short:p-2.5">
           {tab === 'STORAGE' ? (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2 bg-[#14171A] border border-white/10 rounded-xl px-3 py-2">
@@ -336,8 +336,8 @@ export function TentModal({
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-2.5 border-t border-white/10 bg-[#14171A] flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] text-[#9CA3AF]">
+        <div className="px-3.5 sm:px-4 py-2 short:py-1.5 border-t border-white/10 bg-[#14171A] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <span className="hidden sm:inline short:hidden lg:inline text-[11px] text-[#9CA3AF]">
             Sleeping heals you, refreshes Dig Sites, and advances active Town construction.
           </span>
           <div className="flex items-center gap-2 ml-auto">
@@ -345,7 +345,7 @@ export function TentModal({
               type="button"
               onClick={onSleep}
               disabled={cooldown > 0}
-              className="min-h-[36px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-[#111315] font-bold text-xs flex items-center gap-1.5 transition whitespace-nowrap"
+              className="min-h-[34px] short:min-h-[30px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-[#111315] font-bold text-xs flex items-center gap-1.5 transition whitespace-nowrap"
             >
               <BedDouble className="w-4 h-4" />
               {cooldown > 0
@@ -355,7 +355,7 @@ export function TentModal({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[36px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
+              className="min-h-[34px] short:min-h-[30px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
             >
               Close
             </button>

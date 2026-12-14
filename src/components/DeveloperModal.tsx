@@ -73,11 +73,20 @@ export function DeveloperModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const isCh2 = world.chapter === 2;
   const [targetDay, setTargetDay] = useState(String(world.day));
-  const [targetFuel, setTargetFuel] = useState(String(world.bunkerSupplies.fuel));
-  const [targetScrap, setTargetScrap] = useState(String(world.bunkerSupplies.scrap));
-  const [targetCaps, setTargetCaps] = useState(String(world.caps));
-  const [targetCores, setTargetCores] = useState(String(world.bunkerSupplies.core ?? 0));
+  const [targetFuel, setTargetFuel] = useState(
+    String(isCh2 ? world.tentStorage?.coal ?? 0 : world.bunkerSupplies.fuel)
+  );
+  const [targetScrap, setTargetScrap] = useState(
+    String(isCh2 ? world.tentStorage?.stone ?? 0 : world.bunkerSupplies.scrap)
+  );
+  const [targetCaps, setTargetCaps] = useState(
+    String(isCh2 ? world.tentStorage?.iron ?? 0 : world.caps)
+  );
+  const [targetCores, setTargetCores] = useState(
+    String(isCh2 ? world.tentStorage?.forgedTools ?? 0 : world.bunkerSupplies.core ?? 0)
+  );
 
   const notify = (msg: string) => {
     setFeedback(msg);
@@ -103,8 +112,11 @@ export function DeveloperModal({
     for (const k of ALL_UPGRADE_KEYS) {
       world.upgrades[k] = level;
     }
+    if (isCh2 && level === 0) {
+      world.tentStorageLevel = 0;
+    }
     world.player.suitMaxCharge = getSuitMaxCharge(world.upgrades);
-    world.player.powerBankMax = getPowerBankMax(world.upgrades);
+    world.player.powerBankMax = isCh2 ? 0 : getPowerBankMax(world.upgrades);
     onUpdate();
     notify(`All upgrades set to Lv.${level}.`);
   };
@@ -141,7 +153,7 @@ export function DeveloperModal({
   const handleSetDay = (d: number) => {
     world.day = Math.max(1, Math.min(999, d));
     setTargetDay(String(world.day));
-    if ((world.chapter ?? 1) === 1 && world.day >= 49) {
+    if (!isCh2 && world.day >= 49) {
       world.hazards = [];
       world.player.radiation = 0;
       world.stormActive = false;
@@ -152,12 +164,23 @@ export function DeveloperModal({
   };
 
   const handleApplyResources = () => {
-    world.bunkerSupplies.fuel = Math.max(0, parseInt(targetFuel, 10) || 0);
-    world.bunkerSupplies.scrap = Math.max(0, parseInt(targetScrap, 10) || 0);
-    world.caps = Math.max(0, parseInt(targetCaps, 10) || 0);
-    world.bunkerSupplies.core = Math.max(0, parseInt(targetCores, 10) || 0);
-    onUpdate();
-    notify('Fuel, Scrap, Caps & Cores updated!');
+    if (isCh2) {
+      const chest = world.tentStorage ?? emptyDesertResources();
+      world.tentStorage = chest;
+      chest.stone = Math.max(0, parseInt(targetScrap, 10) || 0);
+      chest.coal = Math.max(0, parseInt(targetFuel, 10) || 0);
+      chest.iron = Math.max(0, parseInt(targetCaps, 10) || 0);
+      chest.forgedTools = Math.max(0, parseInt(targetCores, 10) || 0);
+      onUpdate();
+      notify('Tent Chest Stone, Coal, Iron & Toolkits updated!');
+    } else {
+      world.bunkerSupplies.fuel = Math.max(0, parseInt(targetFuel, 10) || 0);
+      world.bunkerSupplies.scrap = Math.max(0, parseInt(targetScrap, 10) || 0);
+      world.caps = Math.max(0, parseInt(targetCaps, 10) || 0);
+      world.bunkerSupplies.core = Math.max(0, parseInt(targetCores, 10) || 0);
+      onUpdate();
+      notify('Fuel, Scrap, Caps & Cores updated!');
+    }
   };
 
   const handleMaxResources = () => {
@@ -203,6 +226,10 @@ export function DeveloperModal({
     chest.forgedTools += 15;
     chest.food += 30;
     chest.water += 30;
+    setTargetScrap(String(chest.stone));
+    setTargetFuel(String(chest.coal));
+    setTargetCaps(String(chest.iron));
+    setTargetCores(String(chest.forgedTools));
     onUpdate();
     notify('Added Stone, Coal, Iron, Toolkits & Rations to Tent!');
   };
@@ -247,8 +274,8 @@ export function DeveloperModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-3 safe-hud-padding">
-      <div className="w-full max-w-2xl max-h-[92dvh] bg-[#181B1E] border border-amber-500/35 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
+    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-1.5 sm:p-3 safe-hud-padding">
+      <div className="w-full max-w-2xl max-h-[94dvh] bg-[#181B1E] border border-amber-500/35 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
         {/* Compact Header (fits 19.5:9 landscape & portrait cleanly) */}
         <div className="px-3.5 py-2 border-b border-white/10 bg-[#14171A] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2">
@@ -267,7 +294,7 @@ export function DeveloperModal({
 
           <div className="flex items-center gap-2">
             {feedback && (
-              <span className="text-[10px] font-semibold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 rounded-md px-2 py-0.5">
+              <span className="text-[10px] font-semibold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 rounded-md px-2 py-0.5 max-w-[180px] truncate">
                 {feedback}
               </span>
             )}
@@ -283,7 +310,7 @@ export function DeveloperModal({
         </div>
 
         {/* Scrollable Body designed for compact 19.5:9 screens */}
-        <div className="flex-1 overflow-y-auto custom-scroll p-2.5 sm:p-3.5 space-y-2.5">
+        <div className="flex-1 overflow-y-auto custom-scroll p-2.5 sm:p-3 space-y-2">
           {!authenticated ? (
             <form onSubmit={handleLogin} className="space-y-2.5 max-w-sm mx-auto py-2">
               <div className="space-y-1">
@@ -316,13 +343,13 @@ export function DeveloperModal({
             </form>
           ) : (
             <>
-              {/* Quick Actions Grid (2 cols on small portrait, 3 cols on 19.5:9 landscape) */}
-              {world.chapter === 2 ? (
+              {/* Quick Actions Grid */}
+              {isCh2 ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                   <button
                     type="button"
                     onClick={handleDesertFillMaterials}
-                    className="min-h-[34px] px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                    className="min-h-[32px] px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                     <span className="truncate">+Stone/Coal/Iron</span>
@@ -330,7 +357,7 @@ export function DeveloperModal({
                   <button
                     type="button"
                     onClick={handleDesertMaxShovel}
-                    className="min-h-[34px] px-2 rounded-lg bg-orange-500/20 hover:bg-orange-500/30 border border-orange-400/40 text-orange-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                    className="min-h-[32px] px-2 rounded-lg bg-orange-500/20 hover:bg-orange-500/30 border border-orange-400/40 text-orange-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                   >
                     <Pickaxe className="w-3.5 h-3.5 text-orange-300 shrink-0" />
                     <span className="truncate">Tier 4 Shovel</span>
@@ -338,7 +365,7 @@ export function DeveloperModal({
                   <button
                     type="button"
                     onClick={handleDesertFinishBuilds}
-                    className="min-h-[34px] px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                    className="min-h-[32px] px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                   >
                     <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
                     <span className="truncate">Finish Builds</span>
@@ -346,7 +373,7 @@ export function DeveloperModal({
                   <button
                     type="button"
                     onClick={handleDesertSpawnVisitor}
-                    className="min-h-[34px] px-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                    className="min-h-[32px] px-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                   >
                     <Users className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
                     <span className="truncate">Spawn Traveler</span>
@@ -354,7 +381,7 @@ export function DeveloperModal({
                   <button
                     type="button"
                     onClick={() => handleDesertSetTime('DAWN')}
-                    className="min-h-[34px] px-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                    className="min-h-[32px] px-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                   >
                     <Sun className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                     <span className="truncate">Set Dawn</span>
@@ -362,10 +389,17 @@ export function DeveloperModal({
                   <button
                     type="button"
                     onClick={() => handleDesertSetTime('NIGHT')}
-                    className="min-h-[34px] px-2 rounded-lg bg-slate-500/20 hover:bg-slate-500/30 border border-slate-400/40 text-slate-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                    className="min-h-[32px] px-2 rounded-lg bg-slate-500/20 hover:bg-slate-500/30 border border-slate-400/40 text-slate-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                   >
                     <Moon className="w-3.5 h-3.5 text-slate-300 shrink-0" />
                     <span className="truncate">Set Night</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSetAllUpgrades(0)}
+                    className="col-span-2 sm:col-span-3 min-h-[30px] px-2 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-400/35 text-red-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                  >
+                    <span>Reset All Upgrades to Lv.0</span>
                   </button>
                 </div>
               ) : (
@@ -373,7 +407,7 @@ export function DeveloperModal({
                   <button
                     type="button"
                     onClick={() => handleSetAllUpgrades(75)}
-                    className="min-h-[34px] px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                    className="min-h-[32px] px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                     <span className="truncate">Upgrades Max (75)</span>
@@ -382,7 +416,7 @@ export function DeveloperModal({
                   <button
                     type="button"
                     onClick={() => handleSetAllUpgrades(25)}
-                    className="min-h-[34px] px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                    className="min-h-[32px] px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                     <span className="truncate">Upgrades Lv.25</span>
@@ -391,7 +425,7 @@ export function DeveloperModal({
                   <button
                     type="button"
                     onClick={handleUnlockAllGear}
-                    className="min-h-[34px] px-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                    className="min-h-[32px] px-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                   >
                     <Shirt className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
                     <span className="truncate">Unlock 5 Suits+Guns</span>
@@ -400,7 +434,7 @@ export function DeveloperModal({
                   <button
                     type="button"
                     onClick={handleCompleteBunkersAndSurvivors}
-                    className="min-h-[34px] px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                    className="min-h-[32px] px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                   >
                     <Users className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
                     <span className="truncate">Save All & Bunkers</span>
@@ -409,7 +443,7 @@ export function DeveloperModal({
                   <button
                     type="button"
                     onClick={handleFullRestore}
-                    className="min-h-[34px] px-2 rounded-lg bg-teal-500/20 hover:bg-teal-500/30 border border-teal-400/40 text-teal-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                    className="min-h-[32px] px-2 rounded-lg bg-teal-500/20 hover:bg-teal-500/30 border border-teal-400/40 text-teal-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                   >
                     <Check className="w-3.5 h-3.5 text-teal-300 shrink-0" />
                     <span className="truncate">Full HP & Battery</span>
@@ -418,7 +452,7 @@ export function DeveloperModal({
                   <button
                     type="button"
                     onClick={handleMaxResources}
-                    className="min-h-[34px] px-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                    className="min-h-[32px] px-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
                   >
                     <Zap className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                     <span className="truncate">Max All Resources</span>
@@ -426,11 +460,11 @@ export function DeveloperModal({
                 </div>
               )}
 
-              {/* Set Resources (Fuel, Scrap, Caps, Cores) */}
-              <div className="bg-[#111315] border border-white/10 rounded-xl p-2.5 space-y-1.5">
+              {/* Set Resources */}
+              <div className="bg-[#111315] border border-white/10 rounded-xl p-2 space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold text-[#D6CFC2]">
-                    Set Resource Amounts
+                    {isCh2 ? 'Set Tent Chest Materials' : 'Set Resource Amounts'}
                   </span>
                   <button
                     type="button"
@@ -442,53 +476,53 @@ export function DeveloperModal({
                 </div>
                 <div className="grid grid-cols-4 gap-1.5">
                   <label className="text-[10px] text-[#9CA3AF]">
-                    Fuel
-                    <input
-                      type="number"
-                      min="0"
-                      value={targetFuel}
-                      onChange={(e) => setTargetFuel(e.target.value)}
-                      className="mt-0.5 w-full min-h-[30px] px-2 rounded-md bg-black/50 border border-white/15 text-[#F3EFE6] text-[11px] font-mono"
-                    />
-                  </label>
-                  <label className="text-[10px] text-[#9CA3AF]">
-                    Scrap
+                    {isCh2 ? 'Stone' : 'Scrap'}
                     <input
                       type="number"
                       min="0"
                       value={targetScrap}
                       onChange={(e) => setTargetScrap(e.target.value)}
-                      className="mt-0.5 w-full min-h-[30px] px-2 rounded-md bg-black/50 border border-white/15 text-[#F3EFE6] text-[11px] font-mono"
+                      className="mt-0.5 w-full min-h-[28px] px-2 rounded-md bg-black/50 border border-white/15 text-[#F3EFE6] text-[11px] font-mono"
                     />
                   </label>
                   <label className="text-[10px] text-[#9CA3AF]">
-                    Caps
+                    {isCh2 ? 'Coal' : 'Fuel'}
+                    <input
+                      type="number"
+                      min="0"
+                      value={targetFuel}
+                      onChange={(e) => setTargetFuel(e.target.value)}
+                      className="mt-0.5 w-full min-h-[28px] px-2 rounded-md bg-black/50 border border-white/15 text-[#F3EFE6] text-[11px] font-mono"
+                    />
+                  </label>
+                  <label className="text-[10px] text-[#9CA3AF]">
+                    {isCh2 ? 'Iron' : 'Caps'}
                     <input
                       type="number"
                       min="0"
                       value={targetCaps}
                       onChange={(e) => setTargetCaps(e.target.value)}
-                      className="mt-0.5 w-full min-h-[30px] px-2 rounded-md bg-black/50 border border-white/15 text-[#F3EFE6] text-[11px] font-mono"
+                      className="mt-0.5 w-full min-h-[28px] px-2 rounded-md bg-black/50 border border-white/15 text-[#F3EFE6] text-[11px] font-mono"
                     />
                   </label>
                   <label className="text-[10px] text-[#9CA3AF]">
-                    Cores
+                    {isCh2 ? 'Tools' : 'Cores'}
                     <input
                       type="number"
                       min="0"
                       value={targetCores}
                       onChange={(e) => setTargetCores(e.target.value)}
-                      className="mt-0.5 w-full min-h-[30px] px-2 rounded-md bg-black/50 border border-white/15 text-[#F3EFE6] text-[11px] font-mono"
+                      className="mt-0.5 w-full min-h-[28px] px-2 rounded-md bg-black/50 border border-white/15 text-[#F3EFE6] text-[11px] font-mono"
                     />
                   </label>
                 </div>
               </div>
 
-              {/* Set Day + Day 49 / Day 50 Animation + Chapter Switch */}
+              {/* Set Day + Chapter Switch */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div className="bg-[#111315] border border-white/10 rounded-xl p-2.5 space-y-1.5">
+                <div className="bg-[#111315] border border-white/10 rounded-xl p-2 space-y-1.5">
                   <span className="text-[11px] font-semibold text-[#D6CFC2] block">
-                    Set Day & Cutscene
+                    {isCh2 ? 'Set Day' : 'Set Day & Cutscene'}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <input
@@ -497,36 +531,40 @@ export function DeveloperModal({
                       max="999"
                       value={targetDay}
                       onChange={(e) => setTargetDay(e.target.value)}
-                      className="w-16 min-h-[30px] px-2 rounded-md bg-black/50 border border-white/15 text-[#F3EFE6] text-[11px] font-mono"
+                      className="w-16 min-h-[28px] px-2 rounded-md bg-black/50 border border-white/15 text-[#F3EFE6] text-[11px] font-mono"
                     />
                     <button
                       type="button"
                       onClick={() => handleSetDay(parseInt(targetDay, 10) || 1)}
-                      className="min-h-[30px] px-2.5 rounded-md bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-[10px] transition"
+                      className="min-h-[28px] px-2.5 rounded-md bg-amber-500 hover:bg-amber-400 text-[#111315] font-bold text-[10px] transition"
                     >
                       Set Day
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetDay(49)}
-                      className="min-h-[30px] px-2 rounded-md bg-purple-500/25 hover:bg-purple-500/35 border border-purple-400/40 text-purple-200 font-semibold text-[10px] transition"
-                    >
-                      Day 49
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleSetDay(50);
-                        onTriggerVictory();
-                      }}
-                      className="min-h-[30px] px-2 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] transition"
-                    >
-                      Day 50 Anim
-                    </button>
+                    {!isCh2 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleSetDay(49)}
+                          className="min-h-[28px] px-2 rounded-md bg-purple-500/25 hover:bg-purple-500/35 border border-purple-400/40 text-purple-200 font-semibold text-[10px] transition"
+                        >
+                          Day 49
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSetDay(50);
+                            onTriggerVictory();
+                          }}
+                          className="min-h-[28px] px-2 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] transition"
+                        >
+                          Day 50 Anim
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
 
-                <div className="bg-[#111315] border border-white/10 rounded-xl p-2.5 space-y-1.5">
+                <div className="bg-[#111315] border border-white/10 rounded-xl p-2 space-y-1.5">
                   <span className="text-[11px] font-semibold text-[#D6CFC2] flex items-center gap-1">
                     <Compass className="w-3.5 h-3.5 text-amber-400" />
                     Switch Chapter
@@ -535,8 +573,8 @@ export function DeveloperModal({
                     <button
                       type="button"
                       onClick={() => onSwitchChapter(1)}
-                      className={`min-h-[30px] px-2 rounded-md border text-[11px] font-bold transition ${
-                        (world.chapter ?? 1) === 1
+                      className={`min-h-[28px] px-2 rounded-md border text-[11px] font-bold transition ${
+                        !isCh2
                           ? 'bg-amber-500 text-[#111315] border-amber-400'
                           : 'bg-white/5 hover:bg-white/10 text-[#E2DDD5] border-white/15'
                       }`}
@@ -546,8 +584,8 @@ export function DeveloperModal({
                     <button
                       type="button"
                       onClick={() => onSwitchChapter(2)}
-                      className={`min-h-[30px] px-2 rounded-md border text-[11px] font-bold transition ${
-                        world.chapter === 2
+                      className={`min-h-[28px] px-2 rounded-md border text-[11px] font-bold transition ${
+                        isCh2
                           ? 'bg-amber-500 text-[#111315] border-amber-400'
                           : 'bg-white/5 hover:bg-white/10 text-[#E2DDD5] border-white/15'
                       }`}
@@ -562,11 +600,11 @@ export function DeveloperModal({
         </div>
 
         {/* Compact Footer */}
-        <div className="px-3.5 py-2 border-t border-white/10 bg-[#14171A] flex items-center justify-end shrink-0">
+        <div className="px-3.5 py-1.5 border-t border-white/10 bg-[#14171A] flex items-center justify-end shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[32px] px-4 rounded-lg bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
+            className="min-h-[30px] px-4 rounded-lg bg-white/10 hover:bg-white/15 text-[#E2DDD5] font-semibold text-xs transition"
           >
             Close
           </button>

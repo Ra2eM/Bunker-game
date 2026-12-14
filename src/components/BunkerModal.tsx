@@ -178,10 +178,10 @@ export function BunkerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 safe-hud-padding">
-      <div className="w-full max-w-5xl max-h-full bg-[#181B1E] border border-white/15 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
+    <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-1.5 sm:p-4 safe-hud-padding">
+      <div className="w-full max-w-5xl max-h-[94dvh] bg-[#181B1E] border border-white/15 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
         {/* Top scenic bunker header */}
-        <div className="relative h-28 sm:h-36 shrink-0 bg-[#22262A] overflow-hidden">
+        <div className="relative h-24 sm:h-32 short:h-14 shrink-0 bg-[#22262A] overflow-hidden">
           {!imgError ? (
             <img
               src={BUNKER_ART}
@@ -195,44 +195,44 @@ export function BunkerModal({
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-[#181B1E] via-[#181B1E]/55 to-black/30" />
 
-          <div className="absolute inset-x-0 bottom-0 p-3 sm:p-4 flex flex-wrap items-end justify-between gap-2">
+          <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-4 short:px-3 short:py-1.5 flex flex-wrap items-end justify-between gap-2">
             <div>
-              <p className="text-xs font-mono-tabular text-amber-400">
+              <p className="text-[11px] sm:text-xs font-mono-tabular text-amber-400 leading-none">
                 {activeBunker?.name ?? 'Shelter 04'} · Day {world.day}
               </p>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F3EFE6] leading-none">
+              <h2 className="font-display text-xl sm:text-3xl short:text-lg font-bold text-[#F3EFE6] leading-none mt-0.5">
                 Bunker Command & Rooms
               </h2>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-xs font-mono-tabular text-[#E2DDD5] bg-[#111315]/85 border border-white/10 rounded-xl px-3 py-1.5">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[10px] sm:text-xs font-mono-tabular text-[#E2DDD5] bg-[#111315]/85 border border-white/10 rounded-xl px-2.5 sm:px-3 py-1 short:py-0.5">
               <span className="flex items-center gap-1 text-amber-300">
-                <Utensils className="w-3.5 h-3.5" /> Food {sup.food}
+                <Utensils className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> {sup.food}
               </span>
               <span className="flex items-center gap-1 text-teal-300">
-                <Droplets className="w-3.5 h-3.5" /> Water {sup.water}
+                <Droplets className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> {sup.water}
               </span>
               <span className="flex items-center gap-1 text-red-300">
-                <HeartPulse className="w-3.5 h-3.5" /> Med {sup.medkit}
+                <HeartPulse className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> {sup.medkit}
               </span>
               <span className="flex items-center gap-1 text-lime-300">
-                <Radiation className="w-3.5 h-3.5" /> Rad-Away {sup.radAway}
+                <Radiation className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> {sup.radAway}
               </span>
               <span className="flex items-center gap-1 text-yellow-300">
-                <Flame className="w-3.5 h-3.5" /> Fuel {sup.fuel}
+                <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> {sup.fuel}
               </span>
               <span className="flex items-center gap-1 text-slate-300">
-                <Wrench className="w-3.5 h-3.5" /> Scrap {sup.scrap}
+                <Wrench className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> {sup.scrap}
               </span>
               <span className="flex items-center gap-1 text-purple-300">
-                <Cpu className="w-3.5 h-3.5" /> Cores {totalCores}
+                <Cpu className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> {totalCores}
               </span>
             </div>
           </div>
         </div>
 
         {/* Bunker Rooms Quick Strip */}
-        <div className="px-3 sm:px-5 py-2 border-b border-white/10 bg-[#111315] flex flex-wrap items-center gap-2">
+        <div className="px-3 sm:px-5 py-1.5 short:py-1 border-b border-white/10 bg-[#111315] flex items-center gap-1.5 sm:gap-2 overflow-x-auto lg:flex-wrap shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -293,7 +293,7 @@ export function BunkerModal({
         </div>
 
         {builtBunkers.length > 1 && (
-          <div className="px-3 sm:px-5 py-1.5 border-b border-white/10 bg-[#131619] flex flex-wrap items-center gap-1.5">
+          <div className="px-3 sm:px-5 py-1.5 short:py-1 border-b border-white/10 bg-[#131619] flex items-center gap-1.5 overflow-x-auto lg:flex-wrap shrink-0">
             <span className="text-[11px] font-semibold text-emerald-300 flex items-center gap-1 mr-1 whitespace-nowrap">
               <Compass className="w-3.5 h-3.5" />
               Bunker Express:
@@ -320,7 +320,7 @@ export function BunkerModal({
         )}
 
         {/* Navigation tabs + quick actions */}
-        <div className="px-3 sm:px-5 py-2.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 bg-[#14171A]">
+        <div className="px-3 sm:px-5 py-2 short:py-1.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 bg-[#14171A] shrink-0">
           <div className="flex items-center gap-1 p-1 bg-[#111315] rounded-lg border border-white/10">
             <button
               type="button"
@@ -364,7 +364,7 @@ export function BunkerModal({
         </div>
 
         {/* Scrollable body */}
-        <div className="flex-1 custom-scroll p-3 sm:p-5 space-y-4">
+        <div className="flex-1 custom-scroll p-3 sm:p-5 short:p-2.5 space-y-3 sm:space-y-4">
           {(world.chapter ?? 1) === 1 && (
             <div className="bg-[#111315] border border-amber-500/30 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
               <div className="space-y-1">
@@ -634,19 +634,19 @@ export function BunkerModal({
         </div>
 
         {/* Footer actions */}
-        <div className="px-3 sm:px-5 py-3 border-t border-white/10 bg-[#14171A] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs text-[#9CA3AF]">
+        <div className="px-3 sm:px-5 py-2.5 short:py-1.5 border-t border-white/10 bg-[#14171A] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="hidden sm:flex short:hidden lg:flex items-center gap-2 text-xs text-[#9CA3AF]">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>
               HP {Math.ceil(world.player.hp)}/{world.player.maxHp}. Next Day refreshes loot & heals at bunker.
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5 ml-auto">
+          <div className="flex items-center gap-2 ml-auto">
             <button
               type="button"
               onClick={onExitBunker}
-              className="min-h-[42px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] text-xs font-semibold transition whitespace-nowrap"
+              className="min-h-[38px] short:min-h-[34px] px-3.5 sm:px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] text-xs font-semibold transition whitespace-nowrap"
             >
               {world.scene === 'BUNKER_INTERIOR' ? 'Back Inside Bunker' : 'Return to Town'}
             </button>
@@ -654,7 +654,7 @@ export function BunkerModal({
               type="button"
               disabled={(world.player.sleepCooldownTimer ?? 0) > 0}
               onClick={onStartNextDay}
-              className="min-h-[42px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:hover:bg-amber-500 text-[#111315] text-xs font-bold transition whitespace-nowrap"
+              className="min-h-[38px] short:min-h-[34px] px-3.5 sm:px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:hover:bg-amber-500 text-[#111315] text-xs font-bold transition whitespace-nowrap"
             >
               {(world.player.sleepCooldownTimer ?? 0) > 0
                 ? `Awake Cooldown (${Math.ceil(world.player.sleepCooldownTimer!)}s)`

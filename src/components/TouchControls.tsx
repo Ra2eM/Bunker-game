@@ -78,7 +78,7 @@ export function TouchControls({
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 safe-controls-padding flex items-end justify-between select-none game-surface">
       {/* Left thumb zone: Run Toggle + Slide Left/Right rocker */}
-      <div className="flex flex-col items-start gap-2">
+      <div className="flex flex-col items-start gap-1.5 short:gap-1">
         <button
           type="button"
           onPointerDown={(e) => {
@@ -86,7 +86,7 @@ export function TouchControls({
             if (!isExhausted) onSprintToggle();
           }}
           aria-label="Toggle Run"
-          className={`pointer-events-auto min-h-[42px] px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 shadow-lg active:scale-95 transition ${
+          className={`pointer-events-auto min-h-[34px] sm:min-h-[38px] short:min-h-[30px] lg:min-h-[42px] px-2.5 sm:px-3 short:px-2.5 rounded-xl border text-[11px] sm:text-xs font-bold flex items-center gap-1.5 shadow-lg active:scale-95 transition ${
             isExhausted
               ? 'bg-orange-950/80 border-orange-400/50 text-orange-300 opacity-75'
               : isRunning
@@ -94,7 +94,7 @@ export function TouchControls({
               : 'bg-[#111315]/70 border-white/20 text-[#E2DDD5]'
           }`}
         >
-          <Zap className="w-4 h-4 shrink-0" />
+          <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
           <span>{isExhausted ? 'Low Stam' : isRunning ? 'Run: ON' : 'Run'}</span>
         </button>
 
@@ -122,34 +122,34 @@ export function TouchControls({
             setActiveDir(0);
             onMoveChange(0);
           }}
-          className="pointer-events-auto flex items-center gap-1.5 bg-[#111315]/60 backdrop-blur-md border border-white/15 rounded-2xl p-1.5 shadow-xl"
+          className="pointer-events-auto flex items-center gap-1 sm:gap-1.5 bg-[#111315]/60 backdrop-blur-md border border-white/15 rounded-2xl p-1 sm:p-1.5 shadow-xl"
           aria-label="Movement controls"
         >
           <div
-            className={`w-[64px] h-[58px] rounded-xl flex items-center justify-center transition-colors ${
+            className={`w-[46px] h-[44px] sm:w-[58px] sm:h-[52px] short:w-[52px] short:h-[44px] lg:w-[64px] lg:h-[58px] rounded-xl flex items-center justify-center transition-colors ${
               activeDir === -1
                 ? 'bg-amber-500/85 text-[#111315]'
                 : 'bg-white/10 text-[#E2DDD5]'
             }`}
           >
-            <ArrowLeft className="w-7 h-7" />
+            <ArrowLeft className="w-6 h-6 lg:w-7 lg:h-7" />
           </div>
           <div
-            className={`w-[64px] h-[58px] rounded-xl flex items-center justify-center transition-colors ${
+            className={`w-[46px] h-[44px] sm:w-[58px] sm:h-[52px] short:w-[52px] short:h-[44px] lg:w-[64px] lg:h-[58px] rounded-xl flex items-center justify-center transition-colors ${
               activeDir === 1
                 ? 'bg-amber-500/85 text-[#111315]'
                 : 'bg-white/10 text-[#E2DDD5]'
             }`}
           >
-            <ArrowRight className="w-7 h-7" />
+            <ArrowRight className="w-6 h-6 lg:w-7 lg:h-7" />
           </div>
         </div>
       </div>
 
       {/* Right thumb zone: Compact multi-column action buttons */}
-      <div className="pointer-events-auto flex items-end gap-2">
+      <div className="pointer-events-auto flex items-end gap-1.5 sm:gap-2">
         {((!isCh2 && canPowerBank) || canFieldMed) && (
-          <div className="flex flex-col items-center gap-1.5">
+          <div className="flex flex-col items-center gap-1 sm:gap-1.5">
             {!isCh2 && canPowerBank && (
               <button
                 type="button"
@@ -158,10 +158,10 @@ export function TouchControls({
                   onPowerBank();
                 }}
                 aria-label="Stream Power Bank into Suit"
-                className="w-11 h-11 rounded-xl bg-sky-600/85 active:bg-sky-500 border border-sky-300/45 text-white flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
+                className="w-9 h-9 sm:w-10 sm:h-10 short:w-9 short:h-9 lg:w-11 lg:h-11 rounded-xl bg-sky-600/85 active:bg-sky-500 border border-sky-300/45 text-white flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
               >
-                <PlugZap className="w-4 h-4" />
-                <span className="text-[9px] font-bold">Bank</span>
+                <PlugZap className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
+                <span className="text-[8px] lg:text-[9px] font-bold">Bank</span>
               </button>
             )}
 
@@ -173,16 +173,16 @@ export function TouchControls({
                   onFieldMed();
                 }}
                 aria-label={isCh2 ? 'Eat or Drink Rations' : 'Use Food or Medical Supply'}
-                className="w-11 h-11 rounded-xl bg-red-600/85 active:bg-red-500 border border-red-300/40 text-white flex items-center justify-center shadow-lg active:scale-95 transition"
+                className="w-9 h-9 sm:w-10 sm:h-10 short:w-9 short:h-9 lg:w-11 lg:h-11 rounded-xl bg-red-600/85 active:bg-red-500 border border-red-300/40 text-white flex items-center justify-center shadow-lg active:scale-95 transition"
               >
-                <Cross className="w-5 h-5" />
+                <Cross className="w-4 h-4 lg:w-5 lg:h-5" />
               </button>
             )}
           </div>
         )}
 
         {showAttack && (
-          <div className="flex flex-col items-center gap-1.5">
+          <div className="flex flex-col items-center gap-1 sm:gap-1.5">
             {!isCh2 && ownedWeaponCount > 1 && (
               <button
                 type="button"
@@ -191,10 +191,10 @@ export function TouchControls({
                   onCycleWeapon();
                 }}
                 aria-label="Switch Weapon"
-                className="w-12 h-10 rounded-xl bg-[#111315]/75 border border-white/20 text-[#E2DDD5] flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
+                className="w-10 h-8 sm:w-11 sm:h-9 short:w-10 short:h-8 lg:w-12 lg:h-10 rounded-xl bg-[#111315]/75 border border-white/20 text-[#E2DDD5] flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
               >
-                <Crosshair className="w-3.5 h-3.5 text-amber-400" />
-                <span className="text-[9px] font-semibold">Swap</span>
+                <Crosshair className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-amber-400" />
+                <span className="text-[8px] lg:text-[9px] font-semibold">Swap</span>
               </button>
             )}
 
@@ -211,23 +211,23 @@ export function TouchControls({
                   ? 'Fire weapon'
                   : 'Strike'
               }
-              className="w-14 h-14 rounded-2xl bg-[#111315]/75 active:bg-amber-500/85 active:text-[#111315] backdrop-blur-md border border-white/20 text-[#E2DDD5] flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
+              className="w-11 h-11 sm:w-13 sm:h-13 short:w-11 short:h-11 lg:w-14 lg:h-14 rounded-2xl bg-[#111315]/75 active:bg-amber-500/85 active:text-[#111315] backdrop-blur-md border border-white/20 text-[#E2DDD5] flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
             >
               {isCh2 ? (
-                <Shovel className="w-5 h-5 text-amber-300" />
+                <Shovel className="w-4 h-4 lg:w-5 lg:h-5 text-amber-300" />
               ) : weapon.kind === 'RANGED' ? (
-                <Crosshair className="w-5 h-5" />
+                <Crosshair className="w-4 h-4 lg:w-5 lg:h-5" />
               ) : (
-                <Hammer className="w-5 h-5" />
+                <Hammer className="w-4 h-4 lg:w-5 lg:h-5" />
               )}
-              <span className="text-[10px] font-semibold mt-0.5">
+              <span className="text-[9px] lg:text-[10px] font-semibold mt-0.5">
                 {isCh2 ? 'Dig' : weapon.kind === 'RANGED' ? `Fire (${ammo})` : 'Hit'}
               </span>
             </button>
           </div>
         )}
 
-        <div className="flex flex-col items-end gap-1.5">
+        <div className="flex flex-col items-end gap-1 sm:gap-1.5">
           {interactionLabel && (
             <button
               type="button"
@@ -236,10 +236,10 @@ export function TouchControls({
                 onInteract();
               }}
               aria-label={interactionLabel}
-              className="min-w-[68px] max-w-[136px] px-2.5 h-11 rounded-2xl bg-amber-500 active:bg-amber-400 text-[#111315] font-bold text-xs flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
+              className="min-w-[60px] max-w-[116px] sm:max-w-[136px] px-2 h-9 sm:h-10 short:h-9 lg:h-11 rounded-2xl bg-amber-500 active:bg-amber-400 text-[#111315] font-bold text-xs flex flex-col items-center justify-center shadow-lg active:scale-95 transition"
             >
-              <DoorOpen className="w-4 h-4 shrink-0" />
-              <span className="text-[10px] leading-tight truncate max-w-full">
+              <DoorOpen className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0" />
+              <span className="text-[9px] lg:text-[10px] leading-tight truncate max-w-full">
                 {interactionLabel}
               </span>
             </button>
@@ -268,14 +268,14 @@ export function TouchControls({
               setJumpActive(false);
               onJumpChange(false);
             }}
-            className={`w-[68px] h-[68px] rounded-2xl backdrop-blur-md border-2 flex flex-col items-center justify-center shadow-xl transition-colors ${
+            className={`w-[56px] h-[56px] sm:w-[64px] sm:h-[64px] short:w-[54px] short:h-[54px] lg:w-[68px] lg:h-[68px] rounded-2xl backdrop-blur-md border-2 flex flex-col items-center justify-center shadow-xl transition-colors ${
               jumpActive
                 ? 'bg-amber-500 border-amber-300 text-[#111315]'
                 : 'bg-[#111315]/70 border-amber-500/60 text-[#F3EFE6]'
             }`}
           >
-            <ArrowUp className="w-6 h-6" />
-            <span className="text-[11px] font-bold">Jump</span>
+            <ArrowUp className="w-5 h-5 lg:w-6 lg:h-6" />
+            <span className="text-[10px] lg:text-[11px] font-bold">Jump</span>
           </div>
         </div>
       </div>

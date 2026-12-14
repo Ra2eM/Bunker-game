@@ -19,18 +19,18 @@ export function StoryModal({logs, initialStoryId, onClose}: StoryModalProps) {
   const activeLog = logs.find((l) => l.id === selectedId) ?? logs[0];
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 safe-hud-padding">
-      <div className="w-full max-w-4xl max-h-full bg-[#181B1E] border border-white/15 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
-        <div className="px-4 py-3 border-b border-white/10 bg-[#14171A] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-400">
-              <BookOpen className="w-5 h-5" />
+    <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-1.5 sm:p-4 safe-hud-padding">
+      <div className="w-full max-w-4xl max-h-[94dvh] bg-[#181B1E] border border-white/15 rounded-2xl overflow-hidden flex flex-col shadow-2xl">
+        <div className="px-3.5 sm:px-4 py-2.5 short:py-1.5 border-b border-white/10 bg-[#14171A] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-400 shrink-0">
+              <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <h2 className="font-display text-2xl font-bold text-[#F3EFE6] leading-none">
+            <div className="min-w-0">
+              <h2 className="font-display text-xl sm:text-2xl short:text-lg font-bold text-[#F3EFE6] leading-none truncate">
                 Ashford Valley Story Archive
               </h2>
-              <p className="text-xs font-mono-tabular text-[#9CA3AF] mt-0.5">
+              <p className="text-[11px] sm:text-xs font-mono-tabular text-[#9CA3AF] mt-0.5 truncate">
                 {discoveredCount} of {logs.length} Field Logs Discovered
               </p>
             </div>
@@ -40,13 +40,13 @@ export function StoryModal({logs, initialStoryId, onClose}: StoryModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close story archive"
-            className="min-w-[40px] min-h-[40px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] flex items-center justify-center transition"
+            className="min-w-[34px] min-h-[34px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl bg-white/10 hover:bg-white/15 text-[#E2DDD5] flex items-center justify-center transition shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
         </div>
 
-        <div className="flex-1 custom-scroll p-3 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-4">
+        <div className="flex-1 custom-scroll p-2.5 sm:p-5 short:p-2.5 grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4">
           <div className="md:col-span-5 space-y-2">
             {logs.map((entry) => {
               const selected = entry.id === activeLog?.id;
