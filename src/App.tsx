@@ -1904,10 +1904,12 @@ export default function App() {
           saveSummary={saveSummary}
           user={firebaseUser}
           isFullscreen={isFullscreen}
+          unlockedChapter2={unlockedChapter2}
           onToggleFullscreen={toggleFullscreen}
           onOpenCloudSaves={() => setCloudSavesOpen(true)}
           onNewGame={handleTitleNewGame}
           onContinue={continueGame}
+          onSwitchChapter={handleSwitchChapter}
           onImportSave={handleImportSaveFile}
         />
       ) : (
