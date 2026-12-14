@@ -329,6 +329,8 @@ export interface Player {
   isSprinting: boolean;
   exhausted?: boolean;
   lastSuitOutfit?: OutfitId;
+  suitCharges: Record<OutfitId, number>;
+  powerBankInBunker?: boolean;
 }
 
 export interface Upgrades {
@@ -338,6 +340,10 @@ export interface Upgrades {
   crowbarLevel: number;
   powerBankLevel?: number;
   suitCapLevel?: number;
+  hullArmorLevel?: number;
+  solarGridLevel?: number;
+  hydroponicsLevel?: number;
+  scavengerRadarLevel?: number;
 }
 
 export interface Particle {

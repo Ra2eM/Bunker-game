@@ -40,7 +40,6 @@ import {
   startTimedCharging,
   stepWorld,
   togglePowerBankTransfer,
-  toggleRadiationSuit,
   useFieldMed,
   VIRTUAL_HEIGHT,
 } from './game/engine';
@@ -155,7 +154,7 @@ export default function App() {
     const unsub = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
       setAuthReady(true);
-      if (user && user.emailVerified) {
+      if (user) {
         void ensureUserProfile(user, loadStats()).catch((err) => {
           console.error('Failed to sync user profile:', err);
         });
@@ -166,7 +165,7 @@ export default function App() {
 
   const syncCloudAutoSave = useCallback(
     async (world: WorldState, silent = true) => {
-      if (!firebaseUser || !firebaseUser.emailVerified) return false;
+      if (!firebaseUser) return false;
       setCloudSyncing(true);
       try {
         await ensureUserProfile(firebaseUser, loadStats());
@@ -260,7 +259,7 @@ export default function App() {
       setDeathBackupNotice(null);
       setHud(buildHudSnapshot(loaded));
       setScreen('PLAYING');
-    } else if (firebaseUser && firebaseUser.emailVerified) {
+    } else if (firebaseUser) {
       setDeathBackupNotice(
         'No local save checkpoint found—open Cloud Saves to restore a cloud slot.'
       );
@@ -436,8 +435,12 @@ export default function App() {
         setHud(buildHudSnapshot(worldRef.current));
       }
       if (code === 'KeyV') {
-        toggleRadiationSuit(worldRef.current);
-        setHud(buildHudSnapshot(worldRef.current));
+        if (worldRef.current.scene === 'BUNKER_INTERIOR') {
+          setModalVersion((v) => v + 1);
+          setScreen('WARDROBE');
+        } else {
+          setToast(worldRef.current, 'Enter a Bunker to change suits at the 5 Suit Stations.', 2.8);
+        }
       }
       if (code === 'KeyR') {
         togglePowerBankTransfer(worldRef.current);
@@ -969,21 +972,117 @@ export default function App() {
       if (w.scene !== 'BUNKER_INTERIOR') {
         setToast(
           w,
-          'Enter a Bunker to put on or change your Radiation Suit!',
-          3.0
+          'Enter a Bunker to change your Radiation Suit at the 5 Suit Charging Stations!',
+          3.2
         );
         return;
       }
       if (!w.player.ownedOutfits.includes(outfitId)) return;
-      w.player.equippedOutfit = outfitId;
-      if (outfitId !== 'SCAVENGER_COAT') {
-        w.player.lastSuitOutfit = outfitId;
+      const p = w.player;
+      if (!p.suitCharges) {
+        p.suitCharges = {
+          SCAVENGER_COAT: 100,
+          HAZMAT_SUIT: p.suitCharge,
+          RIOT_ARMOR: 100,
+          RUNNER_PARKA: 100,
+          EXO_SUIT: 100,
+        };
       }
+      p.suitCharges[p.equippedOutfit] = p.suitCharge;
+      p.equippedOutfit = outfitId;
+      const suitMax = getSuitMaxCharge(w.upgrades);
+      p.suitMaxCharge = suitMax;
+      p.suitCharge = p.suitCharges[outfitId] ?? suitMax;
+
       const outfit = OUTFITS[outfitId];
-      w.player.maxHp = 100 + outfit.maxHpBonus;
-      w.player.hp = Math.min(w.player.hp, w.player.maxHp);
+      p.maxHp = 100 + outfit.maxHpBonus;
+      p.hp = Math.min(p.hp, p.maxHp);
       sound.playPickup(true);
-      setToast(w, `Wearing ${outfit.name}`, 2.6);
+      setToast(w, `Equipped ${outfit.name} (Charge: ${Math.round(p.suitCharge)}%)`, 2.8);
+    });
+
+  const handleChargeOutfit = (outfitId: OutfitId) =>
+    mutateWorld((w) => {
+      const p = w.player;
+      if (!p.suitCharges) p.suitCharges = {SCAVENGER_COAT: 100, HAZMAT_SUIT: 100, RIOT_ARMOR: 100, RUNNER_PARKA: 100, EXO_SUIT: 100};
+      const suitMax = getSuitMaxCharge(w.upgrades);
+      if ((p.suitCharges[outfitId] ?? suitMax) >= suitMax) {
+        setToast(w, `${OUTFITS[outfitId].name} is already fully charged.`, 2.2);
+        return;
+      }
+      if (p.equippedOutfit !== outfitId) {
+        p.suitCharges[p.equippedOutfit] = p.suitCharge;
+        p.equippedOutfit = outfitId;
+        p.suitCharge = p.suitCharges[outfitId] ?? suitMax;
+      }
+      startTimedCharging(w, {
+        target: 'BUNKER_DOCK',
+        label: `${OUTFITS[outfitId].name} Charging Station`,
+        progress: p.suitCharge / suitMax,
+        ratePerSec: 3.2,
+      });
+      setToast(w, `Charging ${OUTFITS[outfitId].name} slowly at station...`, 2.6);
+    });
+
+  const handleChargePowerBank = () =>
+    mutateWorld((w) => {
+      const p = w.player;
+      const bankMax = getPowerBankMax(w.upgrades);
+      if ((p.powerBankCharge ?? 0) >= bankMax) {
+        setToast(w, 'Power Bank is already fully charged.', 2.2);
+        return;
+      }
+      startTimedCharging(w, {
+        target: 'BUNKER_DOCK',
+        label: 'Power Bank Station',
+        progress: (p.powerBankCharge ?? 0) / bankMax,
+        ratePerSec: 3.2,
+      });
+      setToast(w, 'Charging Power Bank slowly at station...', 2.6);
+    });
+
+  const handleTogglePowerBankStorage = () =>
+    mutateWorld((w) => {
+      const p = w.player;
+      p.powerBankInBunker = !p.powerBankInBunker;
+      sound.playPickup(false);
+      setToast(
+        w,
+        p.powerBankInBunker
+          ? 'Power Bank stored safely in Bunker storage.'
+          : 'Power Bank taken from Bunker into field gear.',
+        2.8
+      );
+    });
+
+  const handleStoreAllBackpack = () =>
+    mutateWorld((w) => {
+      const bp = w.backpack;
+      const bs = w.bunkerSupplies;
+      bs.food += bp.food;
+      bs.water += bp.water;
+      bs.medkit += bp.medkit;
+      bs.radAway += bp.radAway;
+      bs.fuel += bp.fuel;
+      bs.scrap += bp.scrap;
+      bs.core = (bs.core ?? 0) + (bp.core ?? 0);
+      bs.armorPlate = (bs.armorPlate ?? 0) + (bp.armorPlate ?? 0);
+      bs.radPills = (bs.radPills ?? 0) + (bp.radPills ?? 0);
+      bs.filterMask = (bs.filterMask ?? 0) + (bp.filterMask ?? 0);
+
+      bp.food = 0;
+      bp.water = 0;
+      bp.medkit = 0;
+      bp.radAway = 0;
+      bp.fuel = 0;
+      bp.scrap = 0;
+      bp.core = 0;
+      bp.armorPlate = 0;
+      bp.radPills = 0;
+      bp.filterMask = 0;
+
+      sound.playPickup(true);
+      setToast(w, 'All backpack items transferred to bunker storage!', 3.0);
     });
 
   // Backpack item actions
@@ -1288,12 +1387,6 @@ export default function App() {
                   cycleWeapon(worldRef.current);
                   setHud(buildHudSnapshot(worldRef.current));
                 }}
-                onToggleSuit={() => {
-                  sound.unlock();
-                  toggleRadiationSuit(worldRef.current);
-                  saveWorld(worldRef.current);
-                  setHud(buildHudSnapshot(worldRef.current));
-                }}
                 onTogglePowerBank={() => {
                   sound.unlock();
                   togglePowerBankTransfer(worldRef.current);
@@ -1396,7 +1489,10 @@ export default function App() {
               key={modalVersion}
               world={worldRef.current}
               onEquipOutfit={handleEquipOutfit}
-              onRechargeSuit={handleRechargeSuit}
+              onChargeOutfit={handleChargeOutfit}
+              onChargePowerBank={handleChargePowerBank}
+              onTogglePowerBankStorage={handleTogglePowerBankStorage}
+              onStoreAllBackpack={handleStoreAllBackpack}
               onClose={() => setScreen('PLAYING')}
             />
           )}
@@ -1452,6 +1548,7 @@ export default function App() {
               onOpenStory={() => openStoryArchive(null)}
               onUpgrade={handleUpgrade}
               onTravelToBunker={handleTravelToBunker}
+              onStoreAllBackpack={handleStoreAllBackpack}
               onStartNextDay={handleStartNextDay}
               onExitBunker={() => setScreen('PLAYING')}
             />
@@ -1541,9 +1638,12 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => {
-                        toggleRadiationSuit(worldRef.current);
-                        saveWorld(worldRef.current);
-                        setHud(buildHudSnapshot(worldRef.current));
+                        if (worldRef.current.scene === 'BUNKER_INTERIOR') {
+                          setModalVersion((v) => v + 1);
+                          setScreen('WARDROBE');
+                        } else {
+                          setToast(worldRef.current, 'Enter a Bunker to change suits at the 5 Suit Charging Stations.', 3.0);
+                        }
                       }}
                       className={`min-h-[40px] w-full rounded-xl border font-semibold text-xs flex items-center justify-center gap-2 transition ${
                         hud.scene === 'BUNKER_INTERIOR'
@@ -1551,16 +1651,8 @@ export default function App() {
                           : 'bg-white/5 border-white/10 text-[#9CA3AF]'
                       }`}
                     >
-                      {hud.scene === 'BUNKER_INTERIOR' ? (
-                        <Shirt className="w-4 h-4" />
-                      ) : (
-                        <Lock className="w-4 h-4" />
-                      )}
-                      {hud.scene !== 'BUNKER_INTERIOR'
-                        ? 'Suit Changes Locked (Bunker Only)'
-                        : hud.wearingSuit
-                        ? 'Take Radiation Suit OFF'
-                        : 'Put Radiation Suit ON'}
+                      <Shirt className="w-4 h-4" />
+                      5 Suit Charging Stations (Garage)
                     </button>
 
                     <button

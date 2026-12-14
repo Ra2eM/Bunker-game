@@ -589,22 +589,100 @@ export function renderInterior(
   ctx.translate(intr.playerX + 13, intr.playerY + 21);
   ctx.scale(intr.playerFacing, 1);
 
-  ctx.fillStyle = '#5C4D3C';
-  ctx.fillRect(-15, -8, 8, 18);
-  ctx.fillStyle = outfit.jacketColor;
-  ctx.fillRect(-8, -8, 16, 19);
-  ctx.fillStyle = '#374151';
-  ctx.fillRect(-7, -21, 15, 13);
-  ctx.fillStyle = outfit.visorColor;
-  ctx.fillRect(1, -18, 7, 5);
-  const legSwing =
-    Math.abs(intr.playerVx) > 20 && intr.onGround
-      ? Math.sin(intr.animTime * 4) * 5
-      : 0;
-  ctx.fillStyle = '#1F2937';
-  ctx.fillRect(-6 + legSwing, 11, 5, 10);
-  ctx.fillRect(2 - legSwing, 11, 5, 10);
-  ctx.restore();
+    // 1. Dual High-Pressure Oxygen Cylinders (Backpack)
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-17, -12, 5, 20);
+    ctx.fillRect(-12, -12, 5, 20);
+    ctx.fillStyle = '#64748B';
+    ctx.fillRect(-16, -10, 1.5, 16);
+    ctx.fillRect(-11, -10, 1.5, 16);
+    ctx.fillStyle = '#D97706';
+    ctx.fillRect(-17, -15, 10, 3);
+    ctx.fillRect(-14, -17, 4, 2);
+    // Corrugated flexible breathing hose to mask
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(-12, -14);
+    ctx.bezierCurveTo(-15, -4, -10, -2, 2, -7);
+    ctx.stroke();
+
+    // 2. Heavy Segmented Armored Chest Carapace (Suit)
+    ctx.fillStyle = outfit.jacketColor;
+    ctx.fillRect(-9, -8, 18, 19);
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(-10, -9, 5, 6);
+    ctx.fillRect(5, -9, 5, 6);
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-9, -8, 18, 19);
+
+    // Glowing Tactical Battery Gauge on Chest
+    const chargeRatio = Math.max(0, Math.min(1, p.suitCharge / (p.suitMaxCharge || 100)));
+    const gaugeColor = chargeRatio > 0.5 ? '#10B981' : chargeRatio > 0.2 ? '#F59E0B' : '#EF4444';
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(-5, -4, 10, 3.5);
+    ctx.fillStyle = gaugeColor;
+    ctx.fillRect(-4, -3, 8 * chargeRatio, 1.5);
+
+    // 3. Tactical Belt with Holsters & Utility Pouches
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(-9, 7, 18, 4);
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(-2, 7, 4, 4);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-8, 8, 3, 4);
+
+    // 4. Pressurized Domed Helmet with Specular Impact Visor
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.arc(0, -17, 8, Math.PI, 0, false);
+    ctx.lineTo(8, -12);
+    ctx.lineTo(-8, -12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(-7, -11, 14, 3);
+    // Faceplate Visor (Curved tinted glass)
+    ctx.fillStyle = outfit.visorColor;
+    ctx.beginPath();
+    ctx.ellipse(3, -16, 5, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Diagonal Visor Specular Glass Glint
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.beginPath();
+    ctx.ellipse(4, -17, 2, 1, Math.PI / 4, 0, Math.PI * 2);
+    ctx.fill();
+    // Lower Respirator Filter cartridge on chin
+    ctx.fillStyle = '#64748B';
+    ctx.fillRect(1, -12, 5, 4);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(2, -11, 3, 2);
+
+    // 5. Armored Gauntlet & Forearm with Wrist Display
+    ctx.fillStyle = outfit.jacketColor;
+    ctx.fillRect(4, -2, 6, 9);
+    ctx.fillStyle = '#06B6D4';
+    ctx.fillRect(7, 0, 2.5, 3);
+
+    // 6. Articulated Legs & Heavy Treaded Boots
+    const legSwing =
+      Math.abs(intr.playerVx) > 20 && intr.onGround
+        ? Math.sin(intr.animTime * 6) * 6
+        : 0;
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(-7 + legSwing, 11, 5, 9);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(-8 + legSwing, 19, 7, 4);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(2 - legSwing, 11, 5, 9);
+    ctx.fillStyle = '#64748B';
+    ctx.fillRect(2 - legSwing, 13, 5, 3);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(1 - legSwing, 19, 8, 4);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(6 - legSwing, 21, 3, 2);
+    ctx.restore();
 
   if (world.activeCharging && world.scene === 'BUNKER_INTERIOR') {
     const px = intr.playerX + 13;

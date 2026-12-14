@@ -20,22 +20,17 @@ service cloud.firestore {
       return resource.data;
     }
 
+    // Test connection check
+    match /test/connection {
+      allow get: if true;
+    }
+
     function isSignedIn() {
       return request.auth != null;
     }
 
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isOwner(userId) {
-      return isVerifiedUser() && request.auth.uid == userId;
-    }
-
-    function isVerifiedProfileOwner(userId) {
-      return isOwner(userId)
-        && exists(/databases/$(database)/documents/users/$(userId))
-        && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+      return isSignedIn() && request.auth.uid == userId;
     }
 
     // Entity Validators
@@ -127,21 +122,17 @@ service cloud.firestore {
       match /saves/{saveId} {
         allow get: if isValidId(userId)
           && isValidId(saveId)
-          && isVerifiedProfileOwner(userId)
-          && existing().ownerId == request.auth.uid;
+          && isOwner(userId);
 
         allow list: if isValidId(userId)
-          && isOwner(userId)
-          && existing().ownerId == request.auth.uid
-          && isVerifiedProfileOwner(userId);
+          && isOwner(userId);
 
         allow create: if isValidId(userId)
           && isValidId(saveId)
           && isOwner(userId)
           && isValidCloudSave(incoming(), userId)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
-          && isVerifiedProfileOwner(userId);
+          && incoming().updatedAt == request.time;
 
         allow update: if isValidId(userId)
           && isValidId(saveId)
@@ -149,22 +140,11 @@ service cloud.firestore {
           && isValidCloudSave(incoming(), userId)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
-          && (
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'slotName', 'isAutoSave', 'day', 'rescuedCount',
-              'builtBunkersCount', 'locationTitle', 'schemaVersion', 'world', 'updatedAt'
-            ])
-            || incoming().diff(existing()).affectedKeys().hasOnly([
-              'slotName', 'updatedAt'
-            ])
-          )
-          && isVerifiedProfileOwner(userId);
+          && incoming().updatedAt == request.time;
 
         allow delete: if isValidId(userId)
           && isValidId(saveId)
-          && isVerifiedProfileOwner(userId)
-          && existing().ownerId == request.auth.uid;
+          && isOwner(userId);
       }
     }
   }

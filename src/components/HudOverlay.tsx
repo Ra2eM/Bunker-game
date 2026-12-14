@@ -36,7 +36,6 @@ interface HudOverlayProps {
   onOpenBackpack: () => void;
   onOpenStory: () => void;
   onCycleWeapon: () => void;
-  onToggleSuit: () => void;
   onTogglePowerBank: () => void;
   onTriggerInteraction: () => void;
   onPause: () => void;
@@ -59,7 +58,6 @@ export function HudOverlay({
   onOpenBackpack,
   onOpenStory,
   onCycleWeapon,
-  onToggleSuit,
   onTogglePowerBank,
   onTriggerInteraction,
   onPause,
@@ -219,30 +217,6 @@ export function HudOverlay({
                 <span>
                   {hud.powerBankCharge}/{hud.powerBankMax}
                 </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleSuit}
-                title={
-                  hud.scene === 'BUNKER_INTERIOR'
-                    ? 'Put Radiation Suit On/Off (V)'
-                    : 'Return to a Bunker to put on or change your Radiation Suit'
-                }
-                className={`pointer-events-auto min-h-[28px] px-2 py-0.5 rounded-lg border text-[10px] sm:text-[11px] font-bold flex items-center gap-1 active:scale-95 transition shadow ${
-                  hud.scene !== 'BUNKER_INTERIOR'
-                    ? 'bg-[#111315]/80 border-white/15 text-[#9CA3AF] hover:bg-white/10'
-                    : hud.wearingSuit
-                    ? 'bg-amber-500/20 border-amber-400/45 text-amber-200 hover:bg-amber-500/30'
-                    : 'bg-white/10 border-white/20 text-[#E2DDD5] hover:bg-white/20'
-                }`}
-              >
-                {hud.scene !== 'BUNKER_INTERIOR' ? (
-                  <Lock className="w-2.5 h-2.5 shrink-0" />
-                ) : (
-                  <Shirt className="w-3 h-3 shrink-0" />
-                )}
-                <span>{hud.wearingSuit ? 'Suit: ON' : 'Suit: OFF'}</span>
               </button>
             </div>
           </div>

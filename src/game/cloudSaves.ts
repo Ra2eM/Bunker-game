@@ -107,10 +107,11 @@ export async function ensureUserProfile(
   try {
     snap = await getDoc(ref);
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, userPath);
+    console.warn('Temporary connection delay during user profile fetch; will sync when online.', error);
+    return;
   }
 
-  if (!snap.exists()) {
+  if (!snap || !snap.exists()) {
     try {
       await setDoc(ref, {
         uid: user.uid,

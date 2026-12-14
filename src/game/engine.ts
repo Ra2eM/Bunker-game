@@ -173,6 +173,11 @@ export function togglePowerBankTransfer(world: WorldState): boolean {
     return false;
   }
 
+  if (p.powerBankInBunker) {
+    setToast(world, 'Your Power Bank is left in Bunker storage!', 3.0);
+    return false;
+  }
+
   if (!outfit.usesCharge) {
     setToast(world, 'Put on a powered Radiation Suit in a Bunker first.', 2.8);
     return false;
@@ -195,7 +200,7 @@ export function togglePowerBankTransfer(world: WorldState): boolean {
     target: 'POWER_BANK_TRANSFER',
     label: 'Power Bank → Suit',
     progress: p.suitCharge / suitMax,
-    ratePerSec: 20,
+    ratePerSec: 10,
   };
   sound.playPickup(true);
   setToast(world, 'Power Bank connected! Transferring charge into Suit...', 2.6);
@@ -212,7 +217,22 @@ export function stepActiveCharging(world: WorldState, dt: number) {
   p.suitMaxCharge = suitMax;
   p.powerBankMax = bankMax;
 
+  if (!p.suitCharges) {
+    p.suitCharges = {
+      SCAVENGER_COAT: 100,
+      HAZMAT_SUIT: p.suitCharge,
+      RIOT_ARMOR: 100,
+      RUNNER_PARKA: 100,
+      EXO_SUIT: 100,
+    };
+  }
+
   if (ch.target === 'POWER_BANK_TRANSFER') {
+    if (p.powerBankInBunker) {
+      world.activeCharging = null;
+      setToast(world, 'Power Bank was stored in Bunker.', 2.4);
+      return;
+    }
     const bank = p.powerBankCharge ?? 0;
     const needed = suitMax - p.suitCharge;
     if (bank <= 0.1 || needed <= 0.1) {
@@ -230,6 +250,7 @@ export function stepActiveCharging(world: WorldState, dt: number) {
     const transfer = Math.min(ch.ratePerSec * dt, bank, needed);
     p.powerBankCharge = Math.max(0, bank - transfer);
     p.suitCharge = Math.min(suitMax, p.suitCharge + transfer);
+    p.suitCharges[p.equippedOutfit] = p.suitCharge;
     ch.progress = p.suitCharge / suitMax;
     if (Math.random() < 0.25) {
       spawnParticles(world, p.x + p.w / 2, p.y + 18, 1, '#38BDF8', 45, 40);
@@ -249,30 +270,39 @@ export function stepActiveCharging(world: WorldState, dt: number) {
       Math.abs(world.interior.playerX + 13 - dockX) > 95
     ) {
       world.activeCharging = null;
-      setToast(world, 'Stepped away from Suit Dock—charging paused.', 2.2);
+      setToast(world, 'Stepped away from Station—charging paused.', 2.2);
       return;
     }
-    const bank = p.powerBankCharge ?? 0;
-    const suitDone = p.suitCharge >= suitMax - 0.1;
-    const bankDone = bank >= bankMax - 0.1;
-    if (suitDone && bankDone) {
-      p.suitCharge = suitMax;
-      p.powerBankCharge = bankMax;
-      world.activeCharging = null;
-      sound.playPickup(true);
-      setToast(
-        world,
-        `Suit (${Math.round(suitMax)}) & Power Bank (${Math.round(bankMax)}) fully charged!`,
-        3.0
-      );
+
+    const isBankDock = ch.label.includes('Power Bank');
+    if (isBankDock) {
+      // Charges ONLY the power bank, really slowly (approx 2.0%/s)
+      const bank = p.powerBankCharge ?? 0;
+      if (bank >= bankMax - 0.1) {
+        p.powerBankCharge = bankMax;
+        world.activeCharging = null;
+        sound.playPickup(true);
+        setToast(world, `Power Bank (${Math.round(bankMax)}) fully charged!`, 3.0);
+        return;
+      }
+      p.powerBankCharge = Math.min(bankMax, bank + 2.0 * dt);
+      ch.progress = bankMax > 0 ? (p.powerBankCharge ?? 0) / bankMax : 1;
+      return;
+    } else {
+      // Charges ONLY the currently docked suit, really slowly (approx 2.0%/s)
+      if (p.suitCharge >= suitMax - 0.1) {
+        p.suitCharge = suitMax;
+        p.suitCharges[p.equippedOutfit] = suitMax;
+        world.activeCharging = null;
+        sound.playPickup(true);
+        setToast(world, `${OUTFITS[p.equippedOutfit]?.name ?? 'Suit'} (${Math.round(suitMax)}) fully charged!`, 3.0);
+        return;
+      }
+      p.suitCharge = Math.min(suitMax, p.suitCharge + 2.0 * dt);
+      p.suitCharges[p.equippedOutfit] = p.suitCharge;
+      ch.progress = suitMax > 0 ? p.suitCharge / suitMax : 1;
       return;
     }
-    p.suitCharge = Math.min(suitMax, p.suitCharge + ch.ratePerSec * dt);
-    p.powerBankCharge = Math.min(bankMax, bank + ch.ratePerSec * 0.8 * dt);
-    const totalCur = p.suitCharge + (p.powerBankCharge ?? 0);
-    const totalMax = suitMax + bankMax;
-    ch.progress = totalMax > 0 ? totalCur / totalMax : 1;
-    return;
   }
 
   if (ch.target === 'STATION' || ch.target === 'TRANSPORT') {
@@ -2903,21 +2933,99 @@ export function renderWorld(
     ctx.translate(p.x + p.w / 2, p.y + p.h / 2);
     ctx.scale(p.facing, 1);
 
-    ctx.fillStyle = '#5C4D3C';
-    ctx.fillRect(-15, -8, 8, 18);
+    // 1. Dual High-Pressure Oxygen Cylinders (Backpack)
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-17, -12, 5, 20);
+    ctx.fillRect(-12, -12, 5, 20);
+    ctx.fillStyle = '#64748B';
+    ctx.fillRect(-16, -10, 1.5, 16);
+    ctx.fillRect(-11, -10, 1.5, 16);
+    ctx.fillStyle = '#D97706';
+    ctx.fillRect(-17, -15, 10, 3);
+    ctx.fillRect(-14, -17, 4, 2);
+    // Corrugated flexible breathing hose to mask
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(-12, -14);
+    ctx.bezierCurveTo(-15, -4, -10, -2, 2, -7);
+    ctx.stroke();
+
+    // 2. Heavy Segmented Armored Chest Carapace (Suit)
     ctx.fillStyle = outfit.jacketColor;
-    ctx.fillRect(-8, -8, 16, 19);
-    ctx.fillStyle = '#374151';
-    ctx.fillRect(-7, -21, 15, 13);
+    ctx.fillRect(-9, -8, 18, 19);
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(-10, -9, 5, 6);
+    ctx.fillRect(5, -9, 5, 6);
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-9, -8, 18, 19);
+
+    // Glowing Tactical Battery Gauge on Chest
+    const chargeRatio = Math.max(0, Math.min(1, p.suitCharge / (p.suitMaxCharge || 100)));
+    const gaugeColor = chargeRatio > 0.5 ? '#10B981' : chargeRatio > 0.2 ? '#F59E0B' : '#EF4444';
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(-5, -4, 10, 3.5);
+    ctx.fillStyle = gaugeColor;
+    ctx.fillRect(-4, -3, 8 * chargeRatio, 1.5);
+
+    // 3. Tactical Belt with Holsters & Utility Pouches
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(-9, 7, 18, 4);
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(-2, 7, 4, 4);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-8, 8, 3, 4);
+
+    // 4. Pressurized Domed Helmet with Specular Impact Visor
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.arc(0, -17, 8, Math.PI, 0, false);
+    ctx.lineTo(8, -12);
+    ctx.lineTo(-8, -12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(-7, -11, 14, 3);
+    // Faceplate Visor (Curved tinted glass)
     ctx.fillStyle = outfit.visorColor;
-    ctx.fillRect(1, -18, 7, 5);
+    ctx.beginPath();
+    ctx.ellipse(3, -16, 5, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Diagonal Visor Specular Glass Glint
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.beginPath();
+    ctx.ellipse(4, -17, 2, 1, Math.PI / 4, 0, Math.PI * 2);
+    ctx.fill();
+    // Lower Respirator Filter cartridge on chin
+    ctx.fillStyle = '#64748B';
+    ctx.fillRect(1, -12, 5, 4);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(2, -11, 3, 2);
+
+    // 5. Armored Gauntlet & Forearm with Wrist Display
+    ctx.fillStyle = outfit.jacketColor;
+    ctx.fillRect(4, -2, 6, 9);
+    ctx.fillStyle = '#06B6D4';
+    ctx.fillRect(7, 0, 2.5, 3);
+
+    // 6. Articulated Legs & Heavy Treaded Boots
     const legSwing =
       !p.ridingVehicleId && Math.abs(p.vx) > 20 && p.onGround
-        ? Math.sin(p.animTime * 4) * 5
+        ? Math.sin(p.animTime * 6) * 6
         : 0;
-    ctx.fillStyle = '#1F2937';
-    ctx.fillRect(-6 + legSwing, 11, 5, 10);
-    ctx.fillRect(2 - legSwing, 11, 5, 10);
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(-7 + legSwing, 11, 5, 9);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(-8 + legSwing, 19, 7, 4);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(2 - legSwing, 11, 5, 9);
+    ctx.fillStyle = '#64748B';
+    ctx.fillRect(2 - legSwing, 13, 5, 3);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(1 - legSwing, 19, 8, 4);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(6 - legSwing, 21, 3, 2);
 
     // Weapon swing/aim flash
     if (p.attackTimer > 0 && weapon.kind === 'MELEE') {

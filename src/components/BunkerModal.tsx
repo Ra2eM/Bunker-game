@@ -5,6 +5,7 @@ import {
   BookOpen,
   Compass,
   Cpu,
+  Download,
   Droplets,
   Flame,
   HeartPulse,
@@ -34,6 +35,7 @@ interface BunkerModalProps {
   onOpenStory: () => void;
   onUpgrade: (key: keyof Upgrades) => void;
   onTravelToBunker: (bunkerId: string) => void;
+  onStoreAllBackpack: () => void;
   onStartNextDay: () => void;
   onExitBunker: () => void;
 }
@@ -64,6 +66,7 @@ export function BunkerModal({
   onOpenStory,
   onUpgrade,
   onTravelToBunker,
+  onStoreAllBackpack,
   onStartNextDay,
   onExitBunker,
 }: BunkerModalProps) {
@@ -104,42 +107,66 @@ export function BunkerModal({
   }> = [
     {
       key: 'powerBankLevel',
-      name: 'Power Bank Capacity',
-      desc: `Increases portable Power Bank storage (+40 per level · max ${bankMax + 40})`,
+      name: 'Power Bank Storage',
+      desc: `High-capacity secondary cell (+40 per level · max ${bankMax + 40})`,
       level: world.upgrades.powerBankLevel ?? 0,
     },
     {
       key: 'suitCapLevel',
       name: 'Suit Battery Cell',
-      desc: `Expands Radiation Suit max capacity (+40 per level · max ${suitMax + 40})`,
+      desc: `High-density radioactive shield capacitor (+40 per level · max ${suitMax + 40})`,
       level: world.upgrades.suitCapLevel ?? 0,
     },
     {
       key: 'bootsLevel',
-      name: 'Exo-Boots',
+      name: 'Exo-Pneumatic Boots',
       desc:
         world.upgrades.bootsLevel === 0
-          ? 'Unlocks Double Jump and boosts run speed'
-          : 'Higher jump arc and faster sprint speed',
+          ? 'Unlocks Double Jump and boosts movement speed'
+          : 'Higher jump arc, faster sprint speed, reduced fall damage',
       level: world.upgrades.bootsLevel,
     },
     {
       key: 'maskLevel',
       name: 'Lead-Lined Mask',
-      desc: 'Reduces fallout & puddle radiation absorption',
+      desc: 'Enhanced micro-filters reduce fallout and puddle radiation absorption',
       level: world.upgrades.maskLevel,
     },
     {
       key: 'packLevel',
-      name: 'Expedition Pack',
-      desc: '+6 backpack slots & +1 survivor escort limit',
+      name: 'Expedition Tactical Pack',
+      desc: '+6 backpack slots & +1 survivor escort capacity per level',
       level: world.upgrades.packLevel,
     },
     {
       key: 'crowbarLevel',
-      name: 'Reinforced Melee',
-      desc: 'Higher melee damage and wider strike reach',
+      name: 'Reinforced Melee Weaponry',
+      desc: 'Significantly increases melee impact damage and villain core drop rates',
       level: world.upgrades.crowbarLevel,
+    },
+    {
+      key: 'hullArmorLevel',
+      name: 'Bunker Hull Reinforced Plating',
+      desc: 'Hardened lead-tungsten shielding with automated passive HP restoration',
+      level: world.upgrades.hullArmorLevel ?? 0,
+    },
+    {
+      key: 'solarGridLevel',
+      name: 'Solar Grid & Vehicle Dynamos',
+      desc: 'Charges exploration rovers faster and accelerates bunker station output',
+      level: world.upgrades.solarGridLevel ?? 0,
+    },
+    {
+      key: 'hydroponicsLevel',
+      name: 'Sub-Terra Hydroponics Bay',
+      desc: 'Generates fresh rations and purified drinking water automatically every day',
+      level: world.upgrades.hydroponicsLevel ?? 0,
+    },
+    {
+      key: 'scavengerRadarLevel',
+      name: 'Long-Range Scavenger Sonar',
+      desc: 'Expands radar coverage to detect buried scrap, lost survivors, and villain cores',
+      level: world.upgrades.scavengerRadarLevel ?? 0,
     },
   ];
 
@@ -243,7 +270,16 @@ export function BunkerModal({
             className="min-h-[34px] px-2.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[#E2DDD5] text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
           >
             <Shirt className="w-3.5 h-3.5" />
-            Outfits ({world.player.ownedOutfits.length})
+            5 Suit Stations ({world.player.ownedOutfits.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={onStoreAllBackpack}
+            className="min-h-[34px] px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Store All Backpack
           </button>
 
           <button
@@ -514,7 +550,7 @@ export function BunkerModal({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {upgradeItems.map((u) => {
-                  const maxed = u.level >= 3;
+                  const maxed = u.level >= 75;
                   const cost = getUpgradeCost(u.level);
                   const canAfford =
                     !maxed &&
@@ -532,7 +568,7 @@ export function BunkerModal({
                             {u.name}
                           </h3>
                           <span className="font-mono-tabular text-xs text-amber-400">
-                            Lv {u.level}/3
+                            Lv {u.level}/75
                           </span>
                         </div>
                         <p className="text-xs text-[#9CA3AF] mt-1">{u.desc}</p>

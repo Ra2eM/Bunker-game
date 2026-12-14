@@ -1752,6 +1752,14 @@ export function createInitialWorld(): WorldState {
       animTime: 0,
       nearBunker: true,
       isSprinting: false,
+      suitCharges: {
+        SCAVENGER_COAT: 100,
+        HAZMAT_SUIT: 100,
+        RIOT_ARMOR: 100,
+        RUNNER_PARKA: 100,
+        EXO_SUIT: 100,
+      },
+      powerBankInBunker: false,
     },
     platforms: createPlatforms(),
     props: createWorldProps(),
@@ -1822,6 +1830,16 @@ export function ensureWorldDefaults(world: WorldState): WorldState {
   if (world.player.ridingVehicleId === undefined) {
     world.player.ridingVehicleId = null;
   }
+  if (!world.player.suitCharges) {
+    world.player.suitCharges = {
+      SCAVENGER_COAT: 100,
+      HAZMAT_SUIT: world.player.suitCharge ?? 100,
+      RIOT_ARMOR: 100,
+      RUNNER_PARKA: 100,
+      EXO_SUIT: 100,
+    };
+  }
+  world.player.powerBankInBunker = world.player.powerBankInBunker ?? false;
 
   world.backpack.core = world.backpack.core ?? 0;
   world.backpack.armorPlate = world.backpack.armorPlate ?? 0;
